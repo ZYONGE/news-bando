@@ -3,7 +3,7 @@ spring:
     name: newsbando-api
   profiles:
     default: local
-  # 비밀 값(DB 비밀번호, 네이버 API 키 등)은 application-secret.yml 에 둔다. (.gitignore 대상)
+  # 비밀 값(DB 비밀번호, 네이버 API HUB 키 등)은 application-secret.yml 에 둔다. (.gitignore 대상)
   config:
     import: optional:classpath:application-secret.yml
   jpa:
@@ -32,7 +32,7 @@ springdoc:
     path: /swagger-ui.html
 
 ---
-# 로컬 개발: 저장소 루트의 compose.yaml (docker compose up -d) 로 띄운 PostgreSQL / Redis 에 연결
+# 로컬 개발: 저장소 루트의 compose.yaml (docker compose up -d) 로 띄운 PostgreSQL 에 연결
 spring:
   config:
     activate:
@@ -41,7 +41,3 @@ spring:
     url: jdbc:postgresql://localhost:5432/newsbando
     username: newsbando
     password: newsbando
-  data:
-    redis:
-      host: localhost
-      port: 6379
