@@ -1,6 +1,6 @@
 # 뉴스반도 (NewsBando)
 
-한반도 지도에서 지역을 탭하면, 그 지역에 지금 어떤 일이 일어나고 있는지 뉴스 헤드라인으로 보여주는 iOS 앱입니다.
+한반도 각 지역에 지금 어떤 일이 일어나고 있는지 뉴스 헤드라인으로 보여주는 iOS 기반 어플리케이션
 
 ## 목차
 
@@ -26,7 +26,7 @@
 | 테스트 | 백엔드: JUnit 5 + Spring Boot Test + Testcontainers / 앱: Jest (jest-expo) + Testing Library |
 | 인프라 | Docker, GitHub Actions (서버 호스팅은 미정) |
 
-결정 사항과 미결정 항목은 [docs/DECISION.md](docs/DECISION.md), 결정 이력은 [docs/DECISION_LOG.md](docs/DECISION_LOG.md)에 있습니다.
+결정 사항과 미결정 항목은 [docs/DECISION.md](docs/DECISION.md), 결정 이력은 [docs/DECISION_LOG.md](docs/DECISION_LOG.md).
 
 ## 디렉토리 구조
 
@@ -47,8 +47,6 @@ news-bando/
 ├── LICENSE
 └── .gitignore
 ```
-
-> 현재는 **논리 설계 단계**입니다. `apps/api`에는 실행 환경 확인용 뼈대만 있습니다.
 
 ## How to Run
 
@@ -77,8 +75,8 @@ cd apps/api
 ./gradlew bootRun             # API 서버 (기본 프로필 local)
 ```
 
-- 비밀 값(네이버 API HUB 키 등)은 `apps/api/src/main/resources/application-secret.yml`에 둡니다. 이 파일은 `.gitignore` 대상입니다.
-- 8080 포트가 사용 중이면 `./gradlew bootRun --args='--server.port=8081'`로 실행합니다.
+- 비밀 값(네이버 API HUB 키 등)은 `apps/api/src/main/resources/application-secret.yml`에 둠. 이 파일은 `.gitignore` 대상.
+- 8080 포트가 사용 중이면 `./gradlew bootRun --args='--server.port=8081'`로 실행.
 
 | URL | 설명 |
 | --- | --- |
@@ -95,7 +93,7 @@ cd apps/api
 ./gradlew test    # 테스트만
 ```
 
-테스트는 Testcontainers로 PostgreSQL 컨테이너를 띄우므로 **Docker가 실행 중**이어야 합니다.
+테스트는 Testcontainers로 PostgreSQL 컨테이너를 띄우므로 **Docker가 실행 중**이어야 함.
 
 ## 데이터 출처와 약관 (중요)
 
@@ -131,9 +129,7 @@ cd apps/api
 
 ## Motivation
 
-뉴스는 대부분 주제별로 묶여 있어서, "우리 동네에, 혹은 저 지역에 지금 무슨 일이 있지?"를 알기가 어렵습니다. 뉴스반도는 지도를 출발점으로 삼아, 언론 보도를 바탕으로 지역에서 일어나는 일을 한눈에 볼 수 있게 하려는 시도입니다.
-
-동시에 이 프로젝트는 사업이 아닌 **학습용 사이드 프로젝트**입니다. 앱 하나를 기획 → 제작 → 배포 → 패치하는 전 과정을 직접 겪어 보고, 그 과정에서 저작권·약관 같은 현실의 제약을 지키며 설계하는 법을 익히는 것이 목표입니다.
+이 프로젝트는 사업이 아닌 **학습용 사이드 프로젝트**입니다. 
 
 ## Author
 
