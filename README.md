@@ -68,15 +68,16 @@
 
 | 영역 | 기술 |
 | --- | --- |
-| 백엔드 프레임워크 | Spring Boot, Spring |
-| 빌드 도구 | Gradle |
-| API | REST API |
+| 언어 (백엔드) | Java 17 |
+| 백엔드 프레임워크 | Spring Boot 4.1.2 (Spring Framework 7) |
+| 빌드 도구 | Gradle 9.8.2 (Wrapper, Groovy DSL) |
+| API | REST API (Spring Web MVC) |
+| 기타 | Spring Validation, Spring Boot Actuator, Lombok, DevTools |
 
 ### 미정 (추후 결정)
 
 | 영역 | 후보 |
 | --- | --- |
-| 언어 (백엔드) | Java / Kotlin |
 | 데이터베이스 | PostgreSQL(+PostGIS) / MySQL |
 | 캐시 | Redis |
 | 기사 수집 | RSS 파서(Rome), Jsoup, Spring Batch / `@Scheduled` |
@@ -116,17 +117,40 @@
 
 ## 시작하기
 
-> 아직 코드가 없습니다. 각 모듈이 만들어지면 실행 방법을 이곳에 추가합니다.
+### 요구 사항
+
+- JDK 17 이상 (Gradle은 Wrapper가 자동으로 받으므로 따로 설치할 필요 없음)
+
+### 백엔드 실행
 
 ```bash
 git clone https://github.com/<your-account>/<repo-name>.git
-cd <repo-name>
+cd <repo-name>/backend
+./gradlew bootRun
+```
+
+- 기본 프로필은 `local` 입니다.
+- 비밀 값(DB 비밀번호, API 키 등)은 `backend/src/main/resources/application-secret.yml` 또는 `application-local.yml`에 두세요. 두 파일 모두 `.gitignore` 대상입니다.
+
+### 동작 확인
+
+| URL | 설명 |
+| --- | --- |
+| http://localhost:8080/api/v1/ping | 서버 응답 확인 (`{"message":"pong", ...}`) |
+| http://localhost:8080/actuator/health | 헬스 체크 |
+
+### 빌드 / 테스트
+
+```bash
+cd backend
+./gradlew build   # 컴파일 + 테스트 + 실행 가능한 jar 생성 (build/libs/)
+./gradlew test    # 테스트만 실행
 ```
 
 ## 로드맵
 
 - [ ] 기술 스택 확정
-- [ ] 백엔드 프로젝트 초기화 (Spring Boot + Gradle)
+- [x] 백엔드 프로젝트 초기화 (Spring Boot + Gradle)
 - [ ] 행정구역 데이터 및 한반도 GeoJSON 준비
 - [ ] 언론사 RSS 기반 기사 수집기 구현
 - [ ] 기사 → 지역 매핑 로직 구현
