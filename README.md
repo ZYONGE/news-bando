@@ -118,9 +118,11 @@
 >
 > 또는 셸에서 `export JAVA_HOME=/opt/homebrew/opt/openjdk@21` 를 설정합니다.
 
-### 1. 로컬 DB / Redis 실행
+### 1. 저장소 받기 / 로컬 DB·Redis 실행
 
 ```bash
+git clone https://github.com/ZYONGE/news-bando.git
+cd news-bando
 docker compose up -d
 ```
 
