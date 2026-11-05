@@ -1,0 +1,47 @@
+spring:
+  application:
+    name: newsbando-api
+  profiles:
+    default: local
+  # 비밀 값(DB 비밀번호, 네이버 API 키 등)은 application-secret.yml 에 둔다. (.gitignore 대상)
+  config:
+    import: optional:classpath:application-secret.yml
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # 스키마는 Flyway 마이그레이션으로만 변경
+  flyway:
+    locations: classpath:db/migration
+
+server:
+  port: 8080
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info
+  endpoint:
+    health:
+      show-details: never
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+---
+# 로컬 개발: 저장소 루트의 compose.yaml (docker compose up -d) 로 띄운 PostgreSQL / Redis 에 연결
+spring:
+  config:
+    activate:
+      on-profile: local
+  datasource:
+    url: jdbc:postgresql://localhost:5432/newsbando
+    username: newsbando
+    password: newsbando
+  data:
+    redis:
+      host: localhost
+      port: 6379

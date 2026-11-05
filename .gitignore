@@ -101,6 +101,14 @@ dist/
 .parcel-cache/
 coverage/
 *.tsbuildinfo
+.pnpm-store/
+.vercel/
+
+# Expo / React Native
+.expo/
+expo-env.d.ts
+web-build/
+*.orig.*
 
 # ---------- iOS / Xcode ----------
 xcuserdata/
@@ -119,7 +127,6 @@ playground.xcworkspace
 # Swift Package Manager
 .build/
 .swiftpm/
-Packages/
 
 # CocoaPods
 Pods/

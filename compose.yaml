@@ -1,0 +1,35 @@
+# 로컬 개발용 인프라 (PostgreSQL + Redis)
+#   docker compose up -d
+# 이미지 버전은 apps/api 의 TestcontainersConfiguration 과 맞춘다.
+# 폴더 이름(한글)으로는 프로젝트 이름을 만들 수 없어서 명시한다.
+name: newsbando
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: newsbando
+      POSTGRES_USER: newsbando
+      POSTGRES_PASSWORD: newsbando
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U newsbando -d newsbando"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:8-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  postgres-data:

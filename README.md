@@ -2,173 +2,203 @@
 
 > 한반도 지도 위에서 지역 뉴스를 한눈에.
 
-**뉴스반도**는 대한민국 여러 언론사의 기사를 모아 지역별로 분류하고, 화면에 띄운 한반도 지도에서 도시를 클릭하면 그 도시와 관련된 기사를 보여주는 서비스입니다.
+**뉴스반도**는 한반도 지도에서 지역을 클릭하면 그 지역의 이름·간단한 정보와 함께, 해당 지역 관련 뉴스 **헤드라인**을 모아 보여주는 뉴스 애그리게이터입니다. 기사 본문은 제공하지 않고, 헤드라인과 **원문 링크**로 언론사 페이지에 연결합니다.
 
-- **플랫폼:** iOS 앱, 웹페이지
-- **상태:** 🚧 기획 / 초기 개발 단계
+- **플랫폼:** 웹, iOS 앱
+- **상태:** 🚧 초기 개발 단계
+
+자세한 결정 사항과 근거는 [docs/DECISIONS.md](docs/DECISIONS.md)에 있습니다.
 
 ---
 
 ## 목차
 
+- [프로젝트 원칙](#프로젝트-원칙)
 - [주요 기능](#주요-기능)
 - [시스템 구성](#시스템-구성)
 - [기술 스택](#기술-스택)
-- [프로젝트 구조](#프로젝트-구조)
-- [REST API (초안)](#rest-api-초안)
+- [저장소 구조](#저장소-구조)
 - [시작하기](#시작하기)
+- [REST API (초안)](#rest-api-초안)
+- [데이터 출처](#데이터-출처)
+- [저작권·법률 준수](#저작권법률-준수)
 - [로드맵](#로드맵)
-- [기사 수집 원칙](#기사-수집-원칙)
 - [라이선스](#라이선스)
 
 ---
+
+## 프로젝트 원칙
+
+- 모든 작업은 저작권·법률에 근거합니다.
+- 특정 정치색을 드러내지 않습니다. 기사 정렬 규칙은 "기사 배열 기본방침" 페이지로 공개합니다.
 
 ## 주요 기능
 
 | 기능 | 설명 |
 | --- | --- |
-| 🗺️ 인터랙티브 한반도 지도 | 시·도 / 시·군·구 단위로 지역을 표시하고 확대·축소, 클릭 가능 |
-| 📰 지역별 기사 목록 | 선택한 도시와 관련된 기사를 최신순으로 표시 |
-| 🔎 다중 언론사 수집 | 여러 언론사의 기사를 주기적으로 수집해 한곳에 모음 |
-| 🏷️ 지역 자동 분류 | 기사 제목·본문에서 지명을 추출해 해당 지역에 연결 |
-| 🔥 지역별 기사량 표시 | 기사가 많은 지역을 지도 위에 색상(히트맵)으로 강조 |
-| 🔗 원문 바로가기 | 요약과 함께 언론사 원문 링크 제공 |
+| 🗺️ 한반도 지도 | 배경지도 없는 단순 SVG 그래픽. 핀치·휠로 자유롭게 확대 |
+| 🏙️ 지역 단계 | 남한은 시·도 → 시·군·구 2단계, 북한은 단일 지역 |
+| ℹ️ 지역 정보 | 지역 이름, 인구·면적 (출처·기준연도 표시) |
+| 📰 지역 뉴스 헤드라인 | 선택한 지역 관련 헤드라인 목록 + 언론사 원문 링크, 갱신 시각 표시 |
+| ⭐ 즐겨찾기 | 로그인 없이 기기에 저장 |
 
 ## 시스템 구성
 
 ```
- ┌─────────────┐   RSS / 크롤링   ┌──────────────────────────────┐
- │  언론사들     │ ───────────────▶ │        수집기 (Collector)       │
- └─────────────┘                  │  - 주기적 수집 (Scheduler)      │
-                                  │  - 중복 제거 / 정제              │
-                                  │  - 지명 추출 → 지역 매핑          │
-                                  └──────────────┬───────────────┘
-                                                 │
-                                                 ▼
-                                  ┌──────────────────────────────┐
-                                  │        Database               │
-                                  │  기사 · 언론사 · 지역 정보          │
-                                  └──────────────┬───────────────┘
-                                                 │
-                                                 ▼
-                                  ┌──────────────────────────────┐
-                                  │   API 서버 (Spring Boot)       │
-                                  │         REST API              │
-                                  └───────┬──────────────┬───────┘
-                                          │              │
-                                          ▼              ▼
-                                   ┌───────────┐  ┌───────────┐
-                                   │  웹페이지   │  │  iOS 앱    │
-                                   └───────────┘  └───────────┘
+ ┌──────────────────────┐
+ │ 네이버 뉴스 검색 API     │  (공식 API만 사용, 크롤링 없음)
+ └──────────┬───────────┘
+            │ 지역별 키워드로 주기적 조회
+            ▼
+ ┌─────────────────────────────────────┐        ┌───────────┐
+ │ apps/api  (Spring Boot)              │◀──────▶│   Redis   │ 캐시
+ │  - 수집 모듈 (출처 교체 가능한 인터페이스)   │        └───────────┘
+ │  - 키워드 매핑 / 제외어 필터              │        ┌───────────┐
+ │  - REST API + OpenAPI 문서            │◀──────▶│ PostgreSQL│ 제목·출처·날짜·링크
+ └──────────┬──────────────────────────┘        └───────────┘ (최대 21일 보관)
+            │ OpenAPI → TS 타입 생성 (openapi-typescript)
+            ▼
+ ┌─────────────────────┐   ┌─────────────────────┐
+ │ apps/web (Next.js)  │   │ apps/mobile (Expo)  │
+ └─────────────────────┘   └─────────────────────┘
+          └── packages/ : 지도 데이터 · 공유 타입 · 데이터 요청 훅 · 디자인 상수 ──┘
 ```
 
 ## 기술 스택
 
-### 확정
-
 | 영역 | 기술 |
 | --- | --- |
-| 언어 (백엔드) | Java 17 |
-| 백엔드 프레임워크 | Spring Boot 4.1.2 (Spring Framework 7) |
-| 빌드 도구 | Gradle 9.8.2 (Wrapper, Groovy DSL) |
-| API | REST API (Spring Web MVC) |
-| 기타 | Spring Validation, Spring Boot Actuator, Lombok, DevTools |
+| 백엔드 | Java 21, Spring Boot 4.1.2, Spring Data JPA, Gradle 9.8.2 (Wrapper) |
+| API | REST + OpenAPI (springdoc-openapi 3.2.0) |
+| DB / 마이그레이션 | PostgreSQL 18 / Flyway |
+| 캐시 | Redis 8 |
+| 웹 | Next.js + Tailwind CSS |
+| iOS 앱 | React Native (Expo, iOS 빌드만) + StyleSheet |
+| 데이터 요청 | TanStack Query + openapi-fetch (웹·앱 공유) |
+| 지도 렌더링 | 웹: `<svg>` + d3-zoom / 앱: react-native-svg + gesture-handler + reanimated |
+| 모노레포 | pnpm workspace |
+| 테스트 | 백엔드: JUnit 5 + Spring Boot Test + Testcontainers / 웹·앱: Jest (jest-expo) + Testing Library |
+| 인프라 | Docker, GitHub Actions |
 
-### 미정 (추후 결정)
-
-| 영역 | 후보 |
-| --- | --- |
-| 데이터베이스 | PostgreSQL(+PostGIS) / MySQL |
-| 캐시 | Redis |
-| 기사 수집 | RSS 파서(Rome), Jsoup, Spring Batch / `@Scheduled` |
-| 지명 추출 | 형태소 분석기(Komoran, Nori 등), 행정구역 사전 매칭 |
-| 웹 프론트엔드 | React / Vue / Next.js 등 |
-| 지도 렌더링 (웹) | D3.js + GeoJSON / Leaflet / Mapbox |
-| iOS | Swift, SwiftUI, MapKit 또는 커스텀 GeoJSON 렌더링 |
-| 인프라 / 배포 | Docker, AWS / NCP, GitHub Actions |
-
-## 프로젝트 구조
-
-> 아래는 계획된 구조이며 개발이 진행되면서 바뀔 수 있습니다.
+## 저장소 구조
 
 ```
 뉴스반도/
-├── backend/          # Spring Boot API 서버 + 기사 수집기 (Gradle)
-├── web/              # 웹 프론트엔드
-├── ios/              # iOS 앱 (Xcode 프로젝트)
-├── docs/             # 설계 문서, API 명세
+├── apps/
+│   ├── api/            # Spring Boot API 서버 + 뉴스 수집 (Gradle)   ✅
+│   ├── web/            # Next.js 웹                                  (예정)
+│   └── mobile/         # Expo iOS 앱                                 (예정)
+├── packages/           # 지도 데이터, 공유 타입, 데이터 요청 훅, 디자인 상수 (예정)
+├── docs/
+│   └── DECISIONS.md    # 기술·운영 결정 기록
+├── compose.yaml        # 로컬 개발용 PostgreSQL + Redis
+├── package.json        # pnpm 워크스페이스 루트
+├── pnpm-workspace.yaml
 ├── README.md
 ├── LICENSE
 └── .gitignore
 ```
 
-## REST API (초안)
-
-| Method | Endpoint | 설명 |
-| --- | --- | --- |
-| `GET` | `/api/v1/regions` | 지역(시·도, 시·군·구) 목록 |
-| `GET` | `/api/v1/regions/{regionCode}` | 특정 지역 정보 |
-| `GET` | `/api/v1/regions/{regionCode}/articles` | 특정 지역의 기사 목록 (페이지네이션) |
-| `GET` | `/api/v1/articles/{articleId}` | 기사 상세 (요약, 원문 링크) |
-| `GET` | `/api/v1/articles/stats` | 지역별 기사 수 (지도 히트맵용) |
-| `GET` | `/api/v1/press` | 수집 대상 언론사 목록 |
-
-지역 코드는 [행정표준코드관리시스템](https://www.code.go.kr)의 법정동 코드를 기준으로 할 예정입니다.
-
 ## 시작하기
 
 ### 요구 사항
 
-- JDK 17 이상 (Gradle은 Wrapper가 자동으로 받으므로 따로 설치할 필요 없음)
+| 도구 | 버전 | 비고 |
+| --- | --- | --- |
+| JDK | 21 | macOS: `brew install openjdk@21` (아래 참고) |
+| Docker | Docker Desktop 등 | 로컬 DB/Redis, Testcontainers 테스트에 필요 |
+| Node.js | 24 이상 | 웹·앱 작업 시 |
+| pnpm | 12.16.1 | `corepack enable pnpm` (웹·앱 작업 시) |
 
-### 백엔드 실행
+> **Homebrew로 JDK 21을 설치한 경우**, Gradle이 자동으로 찾지 못합니다. 아래 둘 중 하나를 하세요.
+>
+> ```bash
+> sudo ln -sfn /opt/homebrew/opt/openjdk@21/libexec/openjdk.jdk /Library/Java/JavaVirtualMachines/openjdk-21.jdk
+> ```
+>
+> 또는 셸에서 `export JAVA_HOME=/opt/homebrew/opt/openjdk@21` 를 설정합니다.
+
+### 1. 로컬 DB / Redis 실행
 
 ```bash
-git clone https://github.com/<your-account>/<repo-name>.git
-cd <repo-name>/backend
+docker compose up -d
+```
+
+### 2. API 서버 실행
+
+```bash
+cd apps/api
 ./gradlew bootRun
 ```
 
-- 기본 프로필은 `local` 입니다.
-- 비밀 값(DB 비밀번호, API 키 등)은 `backend/src/main/resources/application-secret.yml` 또는 `application-local.yml`에 두세요. 두 파일 모두 `.gitignore` 대상입니다.
+- 기본 프로필은 `local`이며 `compose.yaml`의 PostgreSQL / Redis에 접속합니다.
+- 비밀 값(네이버 API 키 등)은 `apps/api/src/main/resources/application-secret.yml`에 둡니다. 이 파일은 `.gitignore` 대상입니다.
+- 8080 포트가 이미 사용 중이면 `./gradlew bootRun --args='--server.port=8081'` 처럼 포트를 바꿔 실행합니다.
 
-### 동작 확인
+### 3. 동작 확인
 
 | URL | 설명 |
 | --- | --- |
-| http://localhost:8080/api/v1/ping | 서버 응답 확인 (`{"message":"pong", ...}`) |
-| http://localhost:8080/actuator/health | 헬스 체크 |
+| http://localhost:8080/api/v1/ping | 서버 응답 확인 |
+| http://localhost:8080/actuator/health | 헬스 체크 (DB·Redis 포함) |
+| http://localhost:8080/swagger-ui.html | Swagger UI |
+| http://localhost:8080/v3/api-docs | OpenAPI 문서 (TS 타입 생성 원본) |
 
 ### 빌드 / 테스트
 
 ```bash
-cd backend
-./gradlew build   # 컴파일 + 테스트 + 실행 가능한 jar 생성 (build/libs/)
-./gradlew test    # 테스트만 실행
+cd apps/api
+./gradlew build   # 컴파일 + 테스트 + jar 생성 (Docker 실행 필요: Testcontainers)
+./gradlew test
 ```
+
+## REST API (초안)
+
+> 지역은 **행정구역 코드**로 식별합니다. 북한은 단일 지역 코드로 다룹니다. 실제 명세는 구현 후 Swagger UI 기준입니다.
+
+| Method | Endpoint | 설명 |
+| --- | --- | --- |
+| `GET` | `/api/v1/regions` | 지역(시·도, 시·군·구, 북한) 목록 |
+| `GET` | `/api/v1/regions/{regionCode}` | 지역 정보 (이름, 인구·면적, 출처·기준연도) |
+| `GET` | `/api/v1/regions/{regionCode}/headlines` | 지역 헤드라인 목록 (제목·출처·날짜·링크, 갱신 시각) |
+
+## 데이터 출처
+
+| 데이터 | 출처 |
+| --- | --- |
+| 남한 행정구역 경계 | [SGIS](https://sgis.kostat.go.kr) 공식 경계 |
+| 북한 윤곽 | [Natural Earth](https://www.naturalearthdata.com) (퍼블릭 도메인) |
+| 인구·면적 | [KOSIS](https://kosis.kr) (북한은 KOSIS 북한통계) |
+| 뉴스 헤드라인 | [네이버 뉴스 검색 API](https://developers.naver.com/docs/serviceapi/search/news/news.md) |
+
+## 저작권·법률 준수
+
+뉴스 기사는 각 언론사의 저작물입니다. 뉴스반도는 다음을 지킵니다.
+
+- 크롤링하지 않고 **공식 API만** 사용합니다.
+- **제목·출처·날짜·링크만** 저장하며, 서버에 **최대 21일**까지만 보관합니다.
+- 모든 헤드라인에 **출처를 표시**하고 **원문 링크**를 제공합니다.
+- 네이버 API로 받은 데이터는 AI 요약·학습에 사용하지 않습니다.
+- 위키백과 문장을 사용하지 않습니다. 지역 소개문은 직접 작성합니다.
+- 북한 매체 콘텐츠는 직접 수집하지 않고, 국내 언론 검색 결과로 한정합니다.
+- 정식 공개 전 신문법상 인터넷뉴스서비스 등록 및 기사 배열 기본방침 공개 의무를 확인합니다.
 
 ## 로드맵
 
-- [ ] 기술 스택 확정
-- [x] 백엔드 프로젝트 초기화 (Spring Boot + Gradle)
-- [ ] 행정구역 데이터 및 한반도 GeoJSON 준비
-- [ ] 언론사 RSS 기반 기사 수집기 구현
-- [ ] 기사 → 지역 매핑 로직 구현
-- [ ] REST API 구현
-- [ ] 웹 지도 UI 구현
-- [ ] iOS 앱 구현
-- [ ] 배포
-
-## 기사 수집 원칙
-
-뉴스 기사는 각 언론사의 저작물입니다. 뉴스반도는 다음 원칙을 따릅니다.
-
-- 언론사가 공개한 **RSS 피드** 등 공식 경로를 우선 사용합니다.
-- 각 사이트의 `robots.txt`와 이용약관을 확인하고 지킵니다.
-- 기사 **전문을 저장·재배포하지 않고**, 제목·짧은 요약·출처·**원문 링크**만 제공합니다.
-- 언론사 서버에 부담을 주지 않도록 수집 주기와 요청 빈도를 제한합니다.
+- [x] 결정 사항 정리 ([docs/DECISIONS.md](docs/DECISIONS.md))
+- [x] 모노레포 뼈대 + API 서버 초기화 (Spring Boot, JPA, PostgreSQL, Redis, Flyway, springdoc, Testcontainers)
+- [ ] DB 스키마: 지역(행정구역 코드), 키워드·제외어 매핑, 헤드라인
+- [ ] 네이버 뉴스 검색 API 수집 모듈 + 21일 보관 정리 작업
+- [ ] 지역 / 헤드라인 REST API
+- [ ] 지도 데이터 패키지 (SGIS 경계 → 단순화 → SVG 경로, Natural Earth 북한 윤곽)
+- [ ] 공유 타입 (openapi-typescript) · 데이터 요청 훅 패키지
+- [ ] 웹 (Next.js)
+- [ ] iOS 앱 (Expo)
+- [ ] "기사 배열 기본방침" 페이지
+- [ ] Docker 이미지 + GitHub Actions CI
+- [ ] 정식 공개 전 법적 요건 확인
 
 ## 라이선스
 
-이 프로젝트는 [MIT License](LICENSE)를 따릅니다.
-단, 수집된 기사의 저작권은 각 언론사에 있습니다.
+이 프로젝트의 소스 코드는 [MIT License](LICENSE)를 따릅니다.
+뉴스 헤드라인의 저작권은 각 언론사에, 지도·통계 데이터의 권리는 각 출처에 있습니다.
