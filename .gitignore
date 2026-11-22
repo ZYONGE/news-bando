@@ -56,3 +56,7 @@ Thumbs.db
 *~
 *.tmp
 *.bak
+
+# ---------- Map data build (tools/map) ----------
+tools/map/source/
+tools/map/build/
