@@ -11,6 +11,8 @@
 | [D-004](#d-004-2차-결정-문서-ios-전용--네이버-약관-반영) | 2026-11-06 | 2차 결정 문서 (iOS 전용, 네이버 약관 반영) |
 | [D-005](#d-005-2차-문서-후속-확인) | 2026-11-06 | 2차 문서 후속 확인 (Spring Boot 확정, Redis 제거, 이전 항목 정리) |
 | [D-006](#d-006-결정-문서-분할과-논리-설계-단계-명시) | 2026-11-06 | 결정 문서 분할, 논리 설계 단계 명시 |
+| [D-007](#d-007-java-web-version-브랜치-java-웹-버전으로-전환) | 2026-11-22 | `java-web-version` 브랜치: Java 웹 버전으로 전환 |
+| [D-008](#d-008-maven과-tomcat-9-homebrew-설치) | 2026-11-22 | Maven과 Tomcat 9을 Homebrew로 설치 |
 
 ---
 
@@ -88,3 +90,42 @@
   - `docs/DECISIONS.md`를 둘로 나눔: 현재 결정만 담는 `docs/DECISION.md`, 과거 이력을 담는 `docs/DECISION_LOG.md`
   - 현재는 **논리 설계 단계**이며, 사용자가 명시적으로 요청하지 않는 한 코드를 작성하지 않음
   - 저장소 최상단에 `CLAUDE.md`를 두어 개발 규칙과 프로젝트 설명을 기록
+
+## D-007. java-web-version 브랜치: Java 웹 버전으로 전환
+
+- **날짜:** 2026-11-22
+- **범위:** `java-web-version` 브랜치에만 해당한다. `main` 브랜치에서는 D-001 ~ D-006이 그대로 유효하다.
+- **결정 (사용자 확인):**
+  - 프로젝트 구조를 완전히 바꿔, HTML만 겨냥한 Java 기반 웹 프로젝트로 사용
+  - 스펙: Java, HTML·CSS, Maven 기반 프로젝트
+  - localhost 범위 안에서 구현: Tomcat 9, 로컬 DB
+  - DB: **MySQL만** 사용 (처음 후보였던 Oracle은 쓰지 않음)
+  - 외부 API 사용 안 함
+  - 뉴스 데이터: 사용자가 헤드라인 500개 이상을 텍스트로 직접 작성 → 자바 파일 리더로 읽음 → **실행 중에 localhost의 LLM을 호출**해 지역별로 분류
+  - 지역: 남한 17개 시·도 + 북한 1개, CSS 그리드로 그린 **칸 지도**
+  - 개발 규칙: 코드는 최소한·가장 단순하게·필요한 것만 / 파일 디렉토리는 항상 기능별로 분할 / 모든 메소드에 설명 주석
+  - 이번 작업 범위: 문서 갱신 + 기존 파일 삭제 + Maven WAR · Servlet/JSP · Tomcat 9 뼈대 생성
+- **그대로 둔 결정:** Java 21 (D-003), 학습용 사이드 프로젝트, 결정은 사용자 확인 후 진행, 저작권·법률 준수, 정치 중립, 저장소 비공개
+- **이 브랜치에서 폐기된 이전 결정:**
+
+  | 이전 결정 | 폐기 사유 |
+  |---|---|
+  | iOS 전용 앱 (React Native, Expo), iPhone + iPad | HTML 웹 페이지로 전환 |
+  | Spring Boot 4.1.2, Spring Data JPA, Gradle | Maven + Servlet/JSP + Tomcat 9 |
+  | REST + OpenAPI, openapi-typescript, TanStack Query + openapi-fetch | 앱·서버 분리 구조가 없어짐 (JSP가 화면을 만듦) |
+  | PostgreSQL + Flyway, Docker Compose 로컬 DB | 로컬 MySQL |
+  | pnpm workspace 모노레포 (`apps/`, `packages/`) | 단일 Maven 프로젝트 |
+  | 네이버 API HUB 뉴스 검색, 지역 탭마다 실시간 조회, 네이버 약관 조건 | 외부 API 미사용, 직접 작성한 헤드라인 사용 |
+  | 뉴스 출처 플러그인 + Mock 플러그인 + 계약 테스트 | 출처가 텍스트 파일 하나뿐이고 "코드 최소화" 규칙에 따름 |
+  | 지도 단계: 한반도 → 시·도 → 시·군·구 → 행정동 | 시·도 단위 |
+  | 지도 SDK (MapKit vs 네이버 지도), 행정구역 경계 데이터 | 경계 데이터가 필요 없는 칸 지도 |
+  | Testcontainers, Jest + Testing Library, GitHub Actions | 테스트 방식 미정 |
+
+- **결과:** `apps/`, `packages/`, `package.json`, `pnpm-workspace.yaml`, `compose.yaml` 삭제. 저장소 루트에 Maven WAR 뼈대(`pom.xml`, `com/newsbando/home/HomeServlet.java`, `WEB-INF/views/home/home.jsp`) 생성. `CLAUDE.md`, `docs/DECISION.md`, `README.md`, `.gitignore`를 새 구조에 맞게 갱신
+
+## D-008. Maven과 Tomcat 9 Homebrew 설치
+
+- **날짜:** 2026-11-22
+- **범위:** `java-web-version` 브랜치
+- **결정 (사용자 확인):** 빌드·실행 확인을 위해 Maven과 Tomcat 9을 Homebrew로 설치 (D-007 미결정 항목 "Tomcat 9 설치 방식" 해소)
+- **결과:** Maven 3.10.1, Tomcat 9.0.124 설치 (Maven 의존성으로 OpenJDK 27도 함께 설치됨 → 빌드·실행 시 `JAVA_HOME`을 JDK 21로 지정). `mvn package`로 `newsbando.war` 생성, Tomcat 9에 배포해 `http://localhost:8080/newsbando/` 첫 페이지 응답(200) 확인

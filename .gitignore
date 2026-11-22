@@ -1,9 +1,9 @@
 # ==================================================
-# 뉴스반도 .gitignore
-# Spring Boot (Gradle) + Web Frontend + iOS (Xcode)
+# 뉴스반도 (java-web-version) .gitignore
+# Java + Maven + Tomcat 9
 # ==================================================
 
-# ---------- Secrets / Environment ----------
+# ---------- Secrets ----------
 .env
 .env.*
 !.env.example
@@ -12,59 +12,32 @@
 *.p12
 *.jks
 *.keystore
-application-local.yml
-application-local.yaml
-application-local.properties
-application-secret.yml
-application-secret.yaml
-application-secret.properties
+secret.properties
 
-# ---------- Gradle ----------
-.gradle/
-build/
-!gradle/wrapper/gradle-wrapper.jar
-!**/src/main/**/build/
-!**/src/test/**/build/
-gradle-app.setting
-.gradletasknamecache
+# ---------- Maven ----------
+target/
 
-# ---------- Java / Kotlin ----------
+# ---------- Java ----------
 *.class
 *.log
-*.ctxt
-.mtj.tmp/
 *.war
-*.nar
 *.ear
 hs_err_pid*
 replay_pid*
-.kotlin/
-
-# ---------- Spring Boot ----------
-out/
-logs/
-*.log.*
-HELP.md
 
 # ---------- IntelliJ IDEA ----------
 .idea/
-*.iws
 *.iml
+*.iws
 *.ipr
-!**/src/main/**/out/
-!**/src/test/**/out/
+out/
 
 # ---------- Eclipse / STS ----------
-.apt_generated
 .classpath
-.factorypath
 .project
-.settings
-.springBeans
-.sts4-cache
+.settings/
+.factorypath
 bin/
-!**/src/main/**/bin/
-!**/src/test/**/bin/
 
 # ---------- VS Code ----------
 .vscode/*
@@ -72,95 +45,14 @@ bin/
 !.vscode/extensions.json
 !.vscode/launch.json
 
-# ---------- NetBeans ----------
-/nbproject/private/
-/nbbuild/
-/dist/
-/nbdist/
-/.nb-gradle/
-
-# ---------- Web Frontend (Node) ----------
-node_modules/
-.pnp
-.pnp.js
-.yarn/*
-!.yarn/patches
-!.yarn/plugins
-!.yarn/releases
-!.yarn/versions
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
-dist/
-.next/
-.nuxt/
-.output/
-.vite/
-.cache/
-.parcel-cache/
-coverage/
-*.tsbuildinfo
-.pnpm-store/
-.vercel/
-
-# Expo / React Native
-.expo/
-expo-env.d.ts
-web-build/
-*.orig.*
-
-# ---------- iOS / Xcode ----------
-xcuserdata/
-*.xcscmblueprint
-*.xccheckout
-DerivedData/
-*.moved-aside
-*.hmap
-*.ipa
-*.dSYM.zip
-*.dSYM
-timeline.xctimeline
-playground.xcworkspace
-*.xcuserstate
-
-# Swift Package Manager
-.build/
-.swiftpm/
-
-# CocoaPods
-Pods/
-
-# Carthage
-Carthage/Build/
-
-# fastlane
-fastlane/report.xml
-fastlane/Preview.html
-fastlane/screenshots/**/*.png
-fastlane/test_output
-
-# ---------- Database / Local Data ----------
-*.db
-*.sqlite
-*.sqlite3
-*.h2.db
-*.mv.db
-docker-data/
-
 # ---------- OS ----------
 .DS_Store
 .AppleDouble
-.LSOverride
 ._*
 Thumbs.db
-ehthumbs.db
-Desktop.ini
-$RECYCLE.BIN/
 
 # ---------- Misc ----------
 *.swp
-*.swo
 *~
 *.tmp
 *.bak
