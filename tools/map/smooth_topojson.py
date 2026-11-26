@@ -44,6 +44,15 @@ def build_ring(arc_ids, arcs):
     return ring
 
 
+def signed_area(ring):
+    """고리의 부호 있는 넓이(의 두 배)를 구한다. 음수면 시계 방향, 0이면 넓이가 없는 고리다.
+
+    :param ring: 고리 좌표 목록 (처음과 끝이 같음)
+    :return: 부호 있는 넓이 × 2
+    """
+    return sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(ring, ring[1:]))
+
+
 def oriented(ring, clockwise):
     """고리의 방향을 맞춘다. d3-geo는 바깥 고리를 시계 방향, 구멍을 반시계 방향으로 기대한다.
 
@@ -51,8 +60,7 @@ def oriented(ring, clockwise):
     :param clockwise: 시계 방향이어야 하면 True
     :return: 방향을 맞춘 고리
     """
-    area = sum(x0 * y1 - x1 * y0 for (x0, y0), (x1, y1) in zip(ring, ring[1:]))
-    return ring[::-1] if (area < 0) != clockwise else ring
+    return ring[::-1] if (signed_area(ring) < 0) != clockwise else ring
 
 
 def rounded(ring):
@@ -69,14 +77,46 @@ def rounded(ring):
     return out
 
 
+def is_valid_ring(ring):
+    """좌표를 줄인 뒤에도 쓸 수 있는 고리인지 알려 준다. 점이 4개(삼각형+닫는 점)보다 적거나 넓이가 0이면
+    아주 작은 고리가 사라진 것이라 버린다 (방향도 정할 수 없다).
+
+    :param ring: 고리 좌표 목록
+    :return: 쓸 수 있으면 True
+    """
+    return len(ring) >= 4 and signed_area(ring) != 0
+
+
 def polygon(rings_arc_ids, arcs):
     """TopoJSON 폴리곤 하나(고리들의 arc 번호)를 GeoJSON 폴리곤 좌표로 바꾼다.
+    좌표를 줄이다 사라진 고리는 버리고, 바깥 고리가 사라지면 폴리곤 전체를 버린다.
 
     :param rings_arc_ids: 고리마다의 arc 번호 목록. 첫 고리가 바깥, 나머지는 구멍
     :param arcs: 다듬은 arc 목록
-    :return: GeoJSON Polygon 좌표
+    :return: GeoJSON Polygon 좌표, 바깥 고리가 사라졌으면 빈 목록
     """
-    return [rounded(oriented(build_ring(ids, arcs), i == 0)) for i, ids in enumerate(rings_arc_ids)]
+    rings = [rounded(oriented(build_ring(ids, arcs), i == 0)) for i, ids in enumerate(rings_arc_ids)]
+    if not rings or not is_valid_ring(rings[0]):
+        return []
+    return [rings[0]] + [r for r in rings[1:] if is_valid_ring(r)]
+
+
+def geojson_geometry(geometry, arcs):
+    """TopoJSON 도형 하나를 GeoJSON 도형으로 바꾼다. 빈 도형(type이 없음)이나 모두 사라진 도형은 None이다.
+
+    :param geometry: TopoJSON geometry 객체
+    :param arcs: 다듬은 arc 목록
+    :return: GeoJSON geometry 또는 None
+    """
+    if geometry.get("type") == "Polygon":
+        coordinates = polygon(geometry["arcs"], arcs)
+    elif geometry.get("type") == "MultiPolygon":
+        coordinates = [p for p in (polygon(p, arcs) for p in geometry["arcs"]) if p]
+    else:
+        return None
+    if not coordinates:
+        return None
+    return {"type": geometry["type"], "coordinates": coordinates}
 
 
 def main():
@@ -84,18 +124,19 @@ def main():
     source, target, iterations = sys.argv[1], sys.argv[2], int(sys.argv[3])
     with open(source, encoding="utf-8") as f:
         topology = json.load(f)
+    if "transform" in topology:
+        sys.exit(f"{source}: 양자화된 TopoJSON(transform)은 읽지 못한다. mapshaper에서 no-quantization으로 내보낼 것")
     arcs = [chaikin(arc, len(arc) > 3 and arc[0] == arc[-1], iterations) for arc in topology["arcs"]]
 
     features = []
     for geometry in next(iter(topology["objects"].values()))["geometries"]:
-        if geometry["type"] == "Polygon":
-            coordinates = polygon(geometry["arcs"], arcs)
-        else:
-            coordinates = [polygon(p, arcs) for p in geometry["arcs"]]
+        result = geojson_geometry(geometry, arcs)
+        if result is None:
+            print(f"경고: 도형이 없는 지역 {geometry.get('properties', {}).get('code')}", file=sys.stderr)
         features.append({
             "type": "Feature",
             "properties": geometry.get("properties", {}),
-            "geometry": {"type": geometry["type"], "coordinates": coordinates},
+            "geometry": result,
         })
 
     with open(target, "w", encoding="utf-8") as f:

@@ -72,7 +72,7 @@ def main():
                 r["code"], r["name"], r["level"], r["parentCode"] or "", r["parentName"] or "",
                 short_name(r), str((r["level"], r["name"]) in duplicates).lower(),
             ])
-    print(f"{OUT}: {len(regions)} rows, duplicate names: {sorted(n for _, n in duplicates)}")
+    print(f"{OUT}: {len(regions)} rows, duplicate names: {sorted({n for _, n in duplicates})}")
 
 
 if __name__ == "__main__":
