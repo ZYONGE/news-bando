@@ -57,9 +57,11 @@ def duplicate_names(regions):
 
 def main():
     """세 GeoJSON을 읽어 regions.csv를 쓴다."""
-    # sigungu.geojson에는 배경용 세종·북한(level="sido")도 들어 있으므로 시·군·구만 고른다.
+    # sigungu.geojson에는 배경용 세종·북한(level="sido")이, gu.geojson에는 배경용 전국 시·군·구도 들어 있으므로
+    # 각 파일에서 그 단계의 지역만 고른다.
     sigungu = [r for r in load_properties("sigungu.geojson") if r["level"] == "sigungu"]
-    regions = load_properties("sido.geojson") + sigungu + load_properties("gu.geojson")
+    gu = [r for r in load_properties("gu.geojson") if r["level"] == "gu"]
+    regions = load_properties("sido.geojson") + sigungu + gu
     duplicates = duplicate_names(regions)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     with open(OUT, "w", encoding="utf-8", newline="") as f:

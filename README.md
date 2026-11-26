@@ -10,6 +10,7 @@
 - [동작 방식](#동작-방식)
 - [디렉토리 구조](#디렉토리-구조)
 - [How to Run](#how-to-run)
+- [헤드라인 넣기](#헤드라인-넣기)
 - [지도 데이터 다시 만들기](#지도-데이터-다시-만들기)
 - [데이터 출처와 원칙](#데이터-출처와-원칙)
 - [License](#license)
@@ -31,12 +32,12 @@
 
 ## 동작 방식
 
-1. 직접 만든 헤드라인 CSV(약 500개, 가상 언론사)를 Java 파일 리더로 읽어 MySQL에 저장합니다. 지역 분류는 로컬 LLM 스크립트로 합니다. (예정)
+1. 직접 만든 헤드라인(약 500개, 가상 언론사)을 txt 파일 하나에 지역별 구역으로 적습니다. 서버가 시작될 때 Java 리더가 읽어 둡니다. (MySQL 저장은 DB 개설 후, 지역 분류용 로컬 LLM 스크립트는 예정)
 2. 첫 화면에는 남한 지도가 보이고, 줌 아웃하면 한반도 전체가 보입니다.
 3. 지역을 클릭하거나 휠로 확대하면 시·도 → 시·군·구 → (특례시) 일반구로 들어갑니다.
 4. 더 나뉘지 않는 지역을 누르면 그 지역의 헤드라인 목록이 나옵니다.
 
-> 현재 지도 데이터(트랙 1)와 지도 동작 데모(트랙 2)까지 만들어져 있습니다. 뉴스 데이터와 API는 아직 없습니다.
+> 현재 지도 데이터(트랙 1), 지도 동작 데모(트랙 2), 헤드라인 txt 파일과 뉴스 API(`/api/news?region=코드`)까지 만들어져 있습니다. 헤드라인은 예시 몇 줄뿐이고, DB와 LLM 분류 스크립트는 아직 없습니다.
 
 ### 지도 조작
 
@@ -57,9 +58,10 @@ Java 파일은 **기능별**, 그 밖의 파일은 **종류별**로 나눕니다
 news-bando/
 ├── pom.xml
 ├── src/main/
-│   ├── java/com/newsbando/<기능>/   # (예정) 뉴스 API 서블릿 등
+│   ├── java/com/newsbando/news/     # 헤드라인 리더, /api/news 서블릿
 │   ├── resources/data/
-│   │   └── regions.csv              # 지역 목록 (매칭·DB용)
+│   │   ├── regions.csv              # 지역 목록 (매칭·DB용)
+│   │   └── news/headlines.txt       # 헤드라인 (지역별 구역)
 │   └── webapp/
 │       ├── index.html               # 지도 화면
 │       ├── css/map.css              # 지도 스타일 (색·선은 CSS 변수)
@@ -71,6 +73,7 @@ news-bando/
 │   ├── smooth_topojson.py           # 경계선을 둥글게 다듬기
 │   ├── make_regions_csv.py          # regions.csv 생성
 │   └── source/                      # 원본 데이터 (git 제외)
+├── tools/news/                      # 헤드라인 지역 분류 스크립트 (예정, 규칙은 README.md)
 ├── docs/
 │   ├── DECISION.md                  # 현재 결정 사항 · 미결정 항목
 │   ├── DECISION_LOG.md              # 결정 이력
@@ -89,13 +92,13 @@ news-bando/
 | --- | --- | --- |
 | JDK | 17 | |
 | Maven | 3.9 이상 | macOS: `brew install maven` |
-| Tomcat | 9.0.x | macOS: `brew install tomcat@9`. Tomcat 10 이상은 `jakarta` 패키지를 써서 동작하지 않습니다 |
-| MySQL | 미정 | DB 기능을 만들 때 필요 |
+| Tomcat | 9.0.x | [tomcat.apache.org](https://tomcat.apache.org/download-90.cgi)에서 받아 압축을 풉니다. Tomcat 10 이상은 `jakarta` 패키지를 써서 동작하지 않습니다 |
+| MySQL | 9 | macOS: `brew install mysql`. DB 기능을 만들 때 필요 |
 | Node.js | 24 이상 | 지도 데이터를 다시 만들 때만 필요 |
 
 ### 빌드와 실행
 
-`CATALINA_HOME`은 Tomcat 9을 설치한 폴더입니다. (Homebrew `tomcat@9`이면 `/opt/homebrew/opt/tomcat@9/libexec`, 설정 파일은 `/opt/homebrew/etc/tomcat@9/`)
+`CATALINA_HOME`은 Tomcat 9의 압축을 푼 폴더입니다.
 
 ```bash
 mvn package                                         # target/newsbando.war 생성
@@ -105,8 +108,22 @@ cp target/newsbando.war "$CATALINA_HOME/webapps/"   # Tomcat 9에 배포
 
 브라우저에서 http://localhost:8080/newsbando/ 를 엽니다.
 
-- 8080 포트가 사용 중이면 `server.xml`의 `<Connector port="8080"`을 `8081`로 바꿉니다.
+- 8080 포트가 사용 중이면 `server.xml`의 `<Connector port="8080"`을 비어 있는 다른 포트로 바꾸고, 그 포트로 접속합니다.
 - 비밀 값(DB 비밀번호 등)은 `src/main/resources/secret.properties`에 둡니다. 이 파일은 `.gitignore` 대상입니다.
+
+## 헤드라인 넣기
+
+`src/main/resources/data/news/headlines.txt`에 지역별 구역을 나눠 적습니다. 지역 코드는 `src/main/resources/data/regions.csv`의 `code`입니다.
+
+```
+[41111 수원시 장안구]
+2026-11-20 | 반도일보(가상) | 문화 | 장안구 주민센터에서 가을 음악회 열려
+```
+
+- 한 줄은 `날짜 | 언론사 | 분야 | 제목`이고, 날짜는 `YYYY-MM-DD`입니다.
+- 지역을 정하지 않은 헤드라인은 `[미분류]` 구역에 적습니다. 화면에는 나오지 않고, 나중에 로컬 LLM 스크립트(`tools/news/`)가 지역 구역으로 옮깁니다.
+- 잘못된 줄은 건너뛰고 Tomcat 로그(`logs/localhost.<날짜>.log`)에 줄 번호가 남습니다.
+- 파일을 고친 뒤에는 다시 빌드·배포해야 화면에 반영됩니다.
 
 ## 지도 데이터 다시 만들기
 
@@ -124,8 +141,9 @@ python3 -I tools/map/make_regions_csv.py     # src/main/resources/data/regions.c
 | `L0_SIMPLIFY` | 0단계 한반도 실루엣 | 0.05% |
 | `L1_SIMPLIFY` | 1단계 시·도 | 0.3% |
 | `L2_SIMPLIFY` | 2단계 시·군·구 | 1% |
-| `L3_SIMPLIFY` | 3단계 특례시 구 | 3% |
+| `L3_SIMPLIFY` | 3단계 특례시 구 (배경 시·군·구 포함) | 3% |
 | `SMOOTH` | 경계선을 둥글게 다듬는 횟수 | 2 |
+| `GAP_FILL_AREA` | 이보다 작은 육지 안의 빈칸을 이웃 지역으로 메움 | 100km2 |
 
 ```bash
 L0_SIMPLIFY=0.03% L1_SIMPLIFY=0.5% tools/map/build-map-data.sh

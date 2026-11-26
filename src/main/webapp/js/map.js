@@ -1,6 +1,6 @@
 /*
  * 뉴스반도 지도
- * 단계: 0 한반도(남한·북한) → 1 시·도 → 2 시·군·구 → 3 특례시 일반구
+ * 단계: 0 한반도(대한민국·북한) → 1 시·도 → 2 시·군·구 → 3 특례시 일반구
  * - 휠·두 손가락 스크롤: 아래로 확대, 위로 축소 (SCROLL_DOWN_ZOOMS_IN)
  * - 핀치(트랙패드·터치): 벌리면 확대, 오므리면 축소 / 드래그: 이동
  * - 손을 떼면(휠·핀치·드래그가 끝나면) 배율과 위치로 단계를 정하고, 그 단계의 지역이 화면 가운데에 꽉 차도록 자동으로 맞춘다.
@@ -29,6 +29,12 @@
         sigungu: root.append("g"),
         gu: root.append("g")
     };
+    // 상위 지역 굵은 테두리: 하위 지역들을 굵게 그리고, 하위 지역 안쪽은 마스크(cut)로 가려 바깥 경계만 남긴다.
+    const outlineMask = root.append("mask").attr("id", "outline-mask").attr("maskUnits", "userSpaceOnUse")
+        .attr("x", -1e5).attr("y", -1e5).attr("width", 2e5).attr("height", 2e5);
+    outlineMask.append("rect").attr("x", -1e5).attr("y", -1e5).attr("width", 2e5).attr("height", 2e5).attr("fill", "#fff");
+    const outlineCut = outlineMask.append("g").attr("class", "cut");
+    const outline = root.append("g").attr("class", "outline").attr("mask", "url(#outline-mask)");
     const labelLayer = svg.append("g").attr("class", "labels");
     const tooltip = d3.select("#tooltip");
     const projection = d3.geoMercator();
@@ -46,6 +52,7 @@
     let lastPointer = null;          // 마지막 휠·핀치 위치 (화면 좌표)
     let startTransform = null;       // 사용자 동작이 시작될 때의 확대·이동 값
     let gestureStartK = null;        // Safari 핀치 시작 배율
+    let selectedKey = null;          // 뉴스 패널에 띄운 지역 (level + code)
     let width = 0;
     let height = 0;
 
@@ -59,7 +66,8 @@
      */
     function init(collections) {
         LEVEL_LAYERS.forEach(function (name, i) { data[name] = collections[i].features; });
-        specialCities = new Set(data.gu.map(function (f) { return f.properties.parentCode; }));
+        specialCities = new Set(data.gu.filter(function (f) { return f.properties.level === "gu"; })
+            .map(function (f) { return f.properties.parentCode; }));
 
         LEVEL_LAYERS.forEach(function (name) {
             layers[name].selectAll("path")
@@ -78,7 +86,7 @@
     }
 
     /**
-     * 화면 크기에 맞춰 남한이 꽉 차도록 투영을 다시 맞추고, 지금 단계의 지역을 화면 가운데에 다시 맞춘다.
+     * 화면 크기에 맞춰 대한민국이 꽉 차도록 투영을 다시 맞추고, 지금 단계의 지역을 화면 가운데에 다시 맞춘다.
      */
     function resize() {
         const rect = svgNode.getBoundingClientRect();
@@ -98,7 +106,7 @@
     }
 
     /**
-     * 0단계 지도(남한·북한 두 덩어리) 전체를 하나의 FeatureCollection으로 돌려준다.
+     * 0단계 지도(대한민국·북한 두 덩어리) 전체를 하나의 FeatureCollection으로 돌려준다.
      * @returns {Object} GeoJSON FeatureCollection
      */
     function nationCollection() {
@@ -317,15 +325,10 @@
         const cityCode = view.city ? view.city.properties.code : null;
 
         LEVEL_LAYERS.forEach(function (name, i) { layers[name].style("display", i === level ? null : "none"); });
-        // 3단계에서도 주변이 비지 않도록 시·군·구를 배경으로 깐다. 들어간 특례시는 구와 같은 색으로 아래에 깔아(under)
-        // 비율 차이로 생기는 구 바깥 가장자리 틈을 가린다.
-        layers.sigungu.style("display", level === 2 || level === 3 ? null : "none")
-            .selectAll("path")
-            .classed("under", function (d) { return level === 3 && d.properties.code === cityCode; })
-            .classed("context", function (d) {
-                return level === 3 ? d.properties.code !== cityCode : d.properties.parentCode !== sidoCode;
-            });
-        layers.gu.selectAll("path").style("display", function (d) { return d.properties.parentCode === cityCode ? null : "none"; });
+        // 2단계 레이어에는 전국 시·군·구가, 3단계 레이어에는 특례시 구 + 전국 시·군·구가 같은 비율로 들어 있다.
+        // 지금 들어간 지역 밖은 흐린 배경으로 그린다.
+        layers.sigungu.selectAll("path").classed("context", function (d) { return d.properties.parentCode !== sidoCode; });
+        layers.gu.selectAll("path").classed("context", function (d) { return d.properties.parentCode !== cityCode; });
 
         const labelData = data[LEVEL_LAYERS[level]].filter(function (d) {
             if (level === 2) return d.properties.parentCode === sidoCode;
@@ -336,14 +339,26 @@
             .data(labelData, function (d) { return d.properties.level + d.properties.code; })
             .join("text")
             .text(function (d) { return shortName(d.properties.name); });
+        drawOutline(level === 0 ? [] : labelData.filter(function (d) { return d.properties.code !== "99"; }));
 
         const names = ["한반도"];
-        if (level >= 1) names.push("남한");
+        if (level >= 1) names.push("대한민국");
         if (view.sido) names.push(view.sido.properties.name);
         if (view.city) names.push(view.city.properties.name);
         d3.select("#breadcrumb").text(names.join(" › "));
         d3.select("#back").property("disabled", level === 0);
         hideTooltip();
+    }
+
+    /**
+     * 지금 단계에 보이는 지역들을 감싼 상위 지역(시·도, 특례시, 대한민국)의 바깥 경계만 굵게 그린다.
+     * 하위 지역 사이의 경계는 마스크로 가려 보이지 않는다.
+     * @param {Object[]} features 같은 상위 지역에 속한 하위 지역 Feature 목록 (없으면 테두리를 지운다)
+     */
+    function drawOutline(features) {
+        [outline, outlineCut].forEach(function (g) {
+            g.selectAll("path").data(features).join("path").attr("d", path);
+        });
     }
 
     /**
@@ -383,14 +398,18 @@
 
     /**
      * 지역을 클릭하면 하위 지역이 있는 곳은 그 지역으로 들어가고, 없는 곳은 뉴스 패널을 연다.
-     * 2단계의 흐린 배경 지역을 누르면 그 시·도로 옮긴다.
+     * 흐린 배경의 시·군·구를 누르면 그 시·도로, 배경의 다른 특례시 구를 누르면 그 특례시로 옮긴다.
      * @param {MouseEvent} event 클릭 이벤트
      * @param {Object} feature 클릭한 지역의 GeoJSON Feature
      */
     function onRegionClick(event, feature) {
         const p = feature.properties;
-        if (this.classList.contains("context") && p.level === "sigungu") {
+        const isContext = this.classList.contains("context");
+        if (isContext && p.level === "sigungu") {
             goTo({ level: 2, sido: findSido(p.parentCode), city: null });
+        } else if (isContext && p.level === "gu") {
+            const city = data.sigungu.find(function (f) { return f.properties.code === p.parentCode; });
+            goTo({ level: 3, sido: findSido(city.properties.parentCode), city: city });
         } else if (!hasChildren(feature)) {
             selectRegion(feature);
             goTo(view);   // 움직이는 도중에 클릭했으면 지금 단계 화면으로 다시 맞춘다
@@ -421,18 +440,50 @@
     }
 
     /**
-     * 더 나뉘지 않는 지역을 고른 것으로 표시하고, 오른쪽 패널에 지역 정보를 띄운다.
-     * 헤드라인 목록은 API(/api/news?region=코드)가 생기면 이 자리에서 불러온다.
+     * 더 나뉘지 않는 지역을 고른 것으로 표시하고, 오른쪽 패널에 지역 정보와 헤드라인 목록(/api/news?region=코드)을 띄운다.
+     * 응답이 오기 전에 다른 지역을 고르면 늦게 온 응답은 버린다.
      * @param {Object} feature 고른 지역의 GeoJSON Feature
      */
     function selectRegion(feature) {
         const p = feature.properties;
+        const key = p.level + p.code;
+        selectedKey = key;
         root.selectAll("path").classed("selected", function (d) { return d.properties.code === p.code && d.properties.level === p.level; });
         d3.select("#panel-title").text(p.name);
         d3.select("#panel-path").text(regionPath(feature).join(" › ") + " · 코드 " + p.code);
+        showPanelMessage("헤드라인을 불러오는 중…");
+
+        d3.json("api/news?region=" + encodeURIComponent(p.code)).then(function (res) {
+            if (selectedKey === key) renderNews(res.items);
+        }).catch(function () {
+            if (selectedKey === key) showPanelMessage("헤드라인을 불러오지 못했습니다. 서버가 켜져 있는지 확인하세요.");
+        });
+    }
+
+    /**
+     * 헤드라인 목록을 오른쪽 패널에 그린다.
+     * @param {{date: string, press: string, category: string, title: string}[]} items 최신순 헤드라인 목록
+     */
+    function renderNews(items) {
+        if (items.length === 0) {
+            showPanelMessage("이 지역의 헤드라인이 아직 없습니다.");
+            return;
+        }
+        const li = d3.select("#panel-body").html("")
+            .append("ul").attr("class", "news-list")
+            .selectAll("li").data(items).join("li");
+        li.append("p").attr("class", "news-title").text(function (d) { return d.title; });
+        li.append("p").attr("class", "muted").text(function (d) { return d.press + " · " + d.date + " · " + d.category; });
+    }
+
+    /**
+     * 오른쪽 패널 본문에 안내 문구 하나를 띄운다.
+     * @param {string} message 안내 문구
+     */
+    function showPanelMessage(message) {
         d3.select("#panel-body").html("")
             .append("p").attr("class", "muted")
-            .text("이 지역의 헤드라인 목록이 여기에 나옵니다. (데모: 뉴스 데이터 연결 전)");
+            .text(message);
     }
 
     /**

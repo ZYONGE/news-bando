@@ -20,6 +20,7 @@ L2_SIMPLIFY="${L2_SIMPLIFY:-1%}"
 L3_SIMPLIFY="${L3_SIMPLIFY:-3%}"
 L0_MIN_ISLAND="${L0_MIN_ISLAND:-50km2}"   # 0단계에서 이보다 작은 섬은 지운다
 SMOOTH="${SMOOTH:-2}"                     # 경계선을 둥글게 다듬는 횟수 (0이면 다듬지 않음)
+GAP_FILL_AREA="${GAP_FILL_AREA:-100km2}"  # 육지 안의 빈칸 중 이보다 작은 것은 이웃 지역으로 메운다
 MS="npx -y mapshaper@0.8.7"
 SRC=source/HangJeongDong_ver20261001.geojson
 NE=source/ne_10m_admin_0_countries.geojson
@@ -56,8 +57,10 @@ $MS -i "$NE" name=ne \
   -o target=north "$TMP/north.json"
 
 # 3) 남한 최소 단위 + 북한을 한 레이어로 (경계선을 공유하도록 snap)
+#    육지 안의 빈칸(영산호 등 어느 행정동에도 속하지 않는 곳, 지역 사이의 가는 틈)은 이웃 지역으로 메운다.
 $MS -i "$TMP/units.geojson" "$TMP/north.json" combine-files snap \
   -merge-layers force name=all \
+  -clean gap-fill-area="$GAP_FILL_AREA" \
   -each 'nation = sido == "99" ? "north" : "south"' \
   -o "$TMP/all.json"
 
@@ -80,7 +83,7 @@ build_level peninsula \
   -simplify visvalingam weighted "$L0_SIMPLIFY" keep-shapes \
   -dissolve nation \
   -filter-islands min-area="$L0_MIN_ISLAND" \
-  -each 'code = nation == "north" ? "99" : "00", name = nation == "north" ? "북한" : "남한", level="nation", parentCode=null, parentName=null' \
+  -each 'code = nation == "north" ? "99" : "00", name = nation == "north" ? "북한" : "대한민국", level="nation", parentCode=null, parentName=null' \
   -each "$LABEL"
 
 # 1단계: 시·도 16개 + 북한
@@ -99,11 +102,14 @@ build_level sigungu \
          parentCode = whole ? null : sido, parentName = whole ? null : sidonm' \
   -each "$LABEL"
 
-# 3단계: 특례시 일반구
+# 3단계: 특례시 일반구 + 배경용 전국 시·군·구(세종·북한 포함)를 같은 비율로 한 번에 단순화한다.
+#    3단계 화면은 이 레이어 하나만 그리므로, 특례시 바깥 경계와 주변 시·군·구 경계가 정확히 같다.
 build_level gu \
   -simplify visvalingam weighted "$L3_SIMPLIFY" keep-shapes \
-  -filter 'isGu && special' \
-  -each 'code=sgg, name=guName, level="gu", parentCode=city, parentName=cityName' \
+  -each 'isG = isGu && special, whole = sido == "36" || sido == "99",
+         code = whole ? sido : isG ? sgg : city, name = whole ? sidonm : isG ? guName : cityName,
+         level = whole ? "sido" : isG ? "gu" : "sigungu",
+         parentCode = whole ? null : isG ? city : sido, parentName = whole ? null : isG ? cityName : sidonm' \
   -each "$LABEL"
 
 ls -l "$OUT"
