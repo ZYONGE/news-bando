@@ -16,6 +16,11 @@ import com.newsbando.db.Database;
  */
 public final class NewsDao {
 
+    /** 두 조회가 같이 쓰는 검색어·분야 조건과 정렬 (날짜 최신순, 같은 날짜는 파일에 적힌 순서) */
+    private static final String FILTER_AND_ORDER = """
+            WHERE h.title LIKE ? AND (? = '' OR h.category = ?)
+            ORDER BY h.news_date DESC, h.file_order""";
+
     /** 지역과 그 하위 지역 전체의 헤드라인. 하위 지역 코드는 WITH RECURSIVE로 모은다. */
     private static final String IN_SCOPE = """
             WITH RECURSIVE scope (code) AS (
@@ -25,15 +30,13 @@ public final class NewsDao {
             )
             SELECT h.region_code, h.news_date, h.press, h.category, h.title
             FROM headline h JOIN scope s ON h.region_code = s.code
-            WHERE h.title LIKE ? AND (? = '' OR h.category = ?)
-            ORDER BY h.news_date DESC, h.file_order""";
+            """ + FILTER_AND_ORDER;
 
     /** 전체 지역의 헤드라인 */
     private static final String ALL = """
             SELECT h.region_code, h.news_date, h.press, h.category, h.title
             FROM headline h
-            WHERE h.title LIKE ? AND (? = '' OR h.category = ?)
-            ORDER BY h.news_date DESC, h.file_order""";
+            """ + FILTER_AND_ORDER;
 
     private static final String INSERT = """
             INSERT INTO headline (region_code, news_date, press, category, title, file_order)

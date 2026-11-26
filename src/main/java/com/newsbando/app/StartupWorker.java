@@ -78,8 +78,8 @@ public class StartupWorker extends SwingWorker<StartupWorker.Result, String> {
         step(10, "헤드라인 파일(headlines.txt)을 읽는 중…");
         List<Headline> headlines = readHeadlines(regions);
 
-        step(20, "MySQL에 연결하는 중…");
-        Database db = Database.fromSecretFile();
+        step(20, "내장 DB를 여는 중…");
+        Database db = Database.embedded();
         try (Connection conn = db.open()) {
             step(30, "테이블을 준비하는 중…");
             Database.createSchema(conn);

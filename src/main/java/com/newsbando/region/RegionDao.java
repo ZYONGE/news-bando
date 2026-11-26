@@ -11,9 +11,8 @@ import java.util.List;
  */
 public final class RegionDao {
 
-    private static final String UPSERT = """
-            INSERT INTO region (code, name, level, parent_code) VALUES (?, ?, ?, ?)
-            ON DUPLICATE KEY UPDATE name = VALUES(name), level = VALUES(level), parent_code = VALUES(parent_code)""";
+    /** 코드가 같은 행이 있으면 고치고, 없으면 넣는다 (H2 MERGE) */
+    private static final String UPSERT = "MERGE INTO region (code, name, level, parent_code) KEY (code) VALUES (?, ?, ?, ?)";
 
     /**
      * 객체를 만들지 않는다. 정적 메소드만 쓴다.

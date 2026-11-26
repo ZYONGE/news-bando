@@ -221,20 +221,21 @@ public class MainFrame extends JFrame {
     }
 
     /**
-     * Esc를 창 전체 단축키로 연결한다: 한 단계 위로. 검색칸처럼 글자를 쓰는 칸에 있을 때는 지도를 움직이지 않는다.
+     * Esc를 창 전체 단축키로 연결한다: 한 단계 위로. 정보 탭을 보고 있거나 검색칸처럼 글자를 쓰는 칸에 있을 때는 지도를 움직이지 않는다.
      */
     private void bindEscape() {
         JComponent root = getRootPane();
         root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "back");
         root.getActionMap().put("back", new AbstractAction() {
             /**
-             * Esc를 누르면 지도를 한 단계 위로 올린다. 글자를 쓰는 칸에 초점이 있으면 무시한다.
+             * Esc를 누르면 지도를 한 단계 위로 올린다. 지도 탭이 아니거나 글자를 쓰는 칸에 초점이 있으면 무시한다.
              *
              * @param e 동작 이벤트
              */
             @Override
             public void actionPerformed(ActionEvent e) {
-                if (mapPanel != null && !(getFocusOwner() instanceof JTextComponent)) {
+                boolean mapShown = tabs != null && tabs.getSelectedIndex() == 0;   // 정보 탭에서는 지도를 움직이지 않는다
+                if (mapPanel != null && mapShown && !(getFocusOwner() instanceof JTextComponent)) {
                     mapPanel.goBack();
                 }
             }

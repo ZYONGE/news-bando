@@ -1,6 +1,6 @@
 # 뉴스반도 (NewsBando) — Java Swing 버전
 
-지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여주는 PC용 Swing 프로그램 (로컬 MySQL 사용, Java 과목 기말고사 대체 과제)
+지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여주는 PC용 Swing 프로그램 (내장 DB H2 사용, 설치 없이 실행, Java 과목 기말고사 대체 과제)
 
 > 이 README는 `java-swing-version` 브랜치 기준입니다. 웹 버전(Tomcat + 서블릿 + D3)은 `java-web-version`, iOS 앱 버전은 `main` 브랜치에 있습니다.
 
@@ -23,20 +23,21 @@
 | --- | --- |
 | 언어 | Java 17 |
 | 화면 | Swing + Java2D, FlatLaf (테마) |
-| DB | MySQL 9 (로컬) + JDBC (MySQL Connector/J) |
+| DB | H2 2.5 (프로그램 안에서 도는 내장 파일 DB) + JDBC |
 | 지도 파일 읽기 | Gson (GeoJSON) |
 | 빌드 | Maven, 실행 JAR 하나 (maven-shade-plugin) |
+| 배포 | jpackage (Java 실행 환경을 함께 묶은 앱, zip) |
 | 지도 데이터 가공 | mapshaper, Python 스크립트 |
 
 결정 사항과 미결정 항목은 [docs/DECISION.md](docs/DECISION.md), 결정 이력은 [docs/DECISION_LOG.md](docs/DECISION_LOG.md), 지도 데이터 출처는 [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md).
 
 ## 기능
 
-1. **시작 불러오기**: 헤드라인 txt와 지역 목록을 읽어 MySQL에 넣고, 지도 데이터 4단계를 읽습니다. 백그라운드 스레드에서 하고 진행 막대로 보여 줍니다. 실패하면 이유와 "다시 시도" 버튼이 나옵니다.
+1. **시작 불러오기**: 헤드라인 txt와 지역 목록을 읽어 내장 DB(H2)에 넣고, 지도 데이터 4단계를 읽습니다. 백그라운드 스레드에서 하고 진행 막대로 보여 줍니다. 실패하면 이유와 "다시 시도" 버튼이 나옵니다.
 2. **지도**: 첫 화면은 남한 시·도. 클릭하거나 휠로 확대하면 시·도 → 시·군·구 → (특례시) 일반구로 들어가고, 축소하면 한반도 전체까지 나옵니다.
 3. **뉴스 패널**: 들어간 지역(하위 지역 포함)의 헤드라인을 최신순으로 보여 줍니다. 더 나뉘지 않는 지역을 누르면 그 지역으로 좁힙니다.
 4. **검색·분야 필터**: 지금 범위 안에서 제목 검색, 분야(관광·문화·생활·경제·교통·날씨·교육) 선택.
-5. **정보 탭**: 데이터 출처, 기술 스택, 사용한 API·라이브러리 설명, 실행 중인 DB에서 읽어 그린 ERD.
+5. **정보 탭**: 데이터 출처, 기술 스택, 사용한 API·라이브러리 설명, 실행 중인 DB에서 읽어 그린 ERD. 글은 `src/main/resources/info/`에 있어 코드를 고치지 않고 바꿀 수 있습니다 ([쓰는 법](src/main/resources/info/README.md)).
 
 ### 지도 조작
 
@@ -56,7 +57,7 @@
 | Swing GUI | `app.MainFrame` (JFrame, JTabbedPane, JSplitPane), `map.MapPanel`, `news.NewsPanel`, `info.InfoPanel`, `app.LoadingPanel` |
 | 이벤트 처리 | `MapPanel.MouseHandler` (`mousePressed`·`mouseDragged`·`mouseReleased`·`mouseMoved`·`mouseWheelMoved`), `MapPanel.onKey`, `MapPanel.FocusHandler`, `MainFrame.showMain` (PropertyChangeListener), `MainFrame.bindEscape` (키 바인딩), `NewsPanel.createHeader` (DocumentListener·ActionListener) |
 | 스레드 | `app.StartupWorker` (SwingWorker: `doInBackground`·`process`·`done`, 진행률 `setProgress`), `news.NewsSearchWorker` (SwingWorker), `NewsPanel.reload` (늦게 끝난 조회 버리기), `MapPanel.animateTo`·`settleTimer` (javax.swing.Timer) |
-| DB 연동 | `db.Database` (`fromSecretFile`·`open`·`createSchema`), `news.NewsDao` (`find`: WITH RECURSIVE·PreparedStatement, `findCategories`, `replaceAll`: 배치), `region.RegionDao.upsertAll`, `StartupWorker.saveAll` (트랜잭션), `db.SchemaReader.read` (DatabaseMetaData) |
+| DB 연동 | `db.Database` (`embedded`·`open`·`createSchema`), `news.NewsDao` (`find`: WITH RECURSIVE·PreparedStatement, `findCategories`, `replaceAll`: 배치), `region.RegionDao.upsertAll`, `StartupWorker.saveAll` (트랜잭션), `db.SchemaReader.read` (DatabaseMetaData) |
 
 ## 디렉토리 구조
 
@@ -68,7 +69,7 @@ news-bando/
 ├── src/main/
 │   ├── java/com/newsbando/
 │   │   ├── app/      # 시작점, 창, 시작 불러오기(스레드), 리소스 읽기
-│   │   ├── db/       # MySQL 연결, 스키마, 테이블 구조 읽기(ERD)
+│   │   ├── db/       # 내장 DB(H2) 연결, 스키마, 테이블 구조 읽기(ERD)
 │   │   ├── region/   # 지역 목록 읽기·DB 저장·이름 찾기
 │   │   ├── map/      # GeoJSON 읽기, 지도 그리기·이벤트, 이름 겹침 처리
 │   │   ├── news/     # 헤드라인 읽기·DB 조회, 뉴스 패널, 조회 스레드
@@ -78,10 +79,10 @@ news-bando/
 │       ├── data/news/headlines.txt       # 헤드라인 (지역별 구역)
 │       ├── data/map/*.geojson            # 지도 4단계 (peninsula, sido, sigungu, gu)
 │       ├── db/schema.sql                 # 테이블 정의
-│       ├── info/*.html                   # 정보 탭 글
-│       └── secret.properties.example     # DB 접속 정보 예시 (secret.properties는 git 제외)
+│       └── info/                         # 정보 탭 메뉴(sections.txt)·글(*.html)·쓰는 법(README.md)
 ├── tools/map/                            # 지도 GeoJSON·regions.csv 생성 스크립트
 ├── tools/news/                           # 헤드라인 지역 분류 스크립트 (예정)
+├── tools/dist/                           # 배포판 만들기 (macOS·Windows)
 ├── docs/                                 # 결정 문서, 데이터 출처, 헤드라인 원본
 ├── CLAUDE.md
 └── README.md
@@ -93,33 +94,39 @@ news-bando/
 
 | 도구 | 버전 | 비고 |
 | --- | --- | --- |
-| JDK | 17 이상 | |
+| JDK | 17 이상 | 배포판을 만들 때는 jpackage가 들어 있는 JDK |
 | Maven | 3.9 이상 | macOS: `brew install maven` |
-| MySQL | 8 이상 (9 권장) | macOS: `brew install mysql` → `brew services start mysql` |
 | Node.js | 24 이상 | 지도 데이터를 다시 만들 때만 필요 |
 
-### 1. MySQL 사용자 만들기 (처음 한 번)
+DB 서버는 설치하지 않습니다. 내장 DB(H2)가 프로그램 안에서 함께 돌아갑니다.
 
-MySQL 관리자 계정으로 접속해 이 프로그램이 쓸 사용자를 만듭니다. `newsbando` DB는 프로그램이 처음 연결할 때 만듭니다.
-
-```sql
-CREATE USER 'newsbando'@'localhost' IDENTIFIED BY '원하는_비밀번호';
-GRANT ALL PRIVILEGES ON newsbando.* TO 'newsbando'@'localhost';
-```
-
-### 2. 접속 정보 적기
-
-`src/main/resources/secret.properties.example`을 같은 폴더에 `secret.properties`로 복사하고 `db.password`를 채웁니다. 이 파일은 `.gitignore` 대상이며, 빌드할 때 JAR 안에 들어갑니다.
-
-### 3. 빌드와 실행
+### 빌드와 실행
 
 ```bash
 mvn clean package
 java -jar target/newsbando.jar
 ```
 
-- 시작할 때마다 `headlines.txt`와 `regions.csv`를 MySQL에 다시 넣습니다 (헤드라인은 비우고 다시 넣음).
-- MySQL이 꺼져 있거나 접속 정보가 틀리면 불러오기 화면에 이유가 나옵니다. 고친 뒤 "다시 시도"를 누릅니다 (`secret.properties`를 고쳤으면 다시 빌드).
+- DB 파일은 사용자 홈의 `.newsbando` 폴더(`newsbando.mv.db`)에 생깁니다. 처음 실행할 때 만들어지고, 지워도 다음 실행 때 다시 만듭니다.
+- 시작할 때마다 `headlines.txt`와 `regions.csv`를 DB에 다시 넣습니다 (헤드라인은 비우고 다시 넣음).
+- 뉴스반도를 두 개 띄우면 DB 파일이 잠겨 두 번째 창에 "이미 실행 중" 안내가 나옵니다. 다른 창을 닫고 "다시 시도"를 누릅니다.
+- DB 오류가 계속되면 프로그램을 닫고 `.newsbando` 폴더를 지운 뒤 다시 실행합니다.
+
+### 배포판 만들기 (설치 없이 실행)
+
+Java 실행 환경을 함께 묶은 앱을 zip으로 만듭니다. 받는 컴퓨터에는 Java도 DB도 필요 없습니다. 빌드한 컴퓨터와 같은 OS·CPU에서만 실행됩니다.
+
+```bash
+tools/dist/package-mac.sh 1.0.0
+```
+
+결과는 `target/dist/NewsBando-1.0.0-mac-<arm64|x64>.zip`이고, 압축을 풀면 `NewsBando.app`이 나옵니다.
+
+Windows에서는 PowerShell로 실행합니다. 결과는 `target\dist\NewsBando-1.0.0-windows-x64.zip`이고, 압축을 푼 폴더의 `NewsBando.exe`를 실행합니다.
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\dist\package-windows.ps1 -Version 1.0.0
+```
 
 ## 헤드라인 넣기
 

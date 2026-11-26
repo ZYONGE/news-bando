@@ -17,6 +17,8 @@ import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JTextArea;
 
+import com.newsbando.db.Database;
+
 /**
  * 시작할 때 보이는 불러오기 화면: 진행 막대, 지금 하는 일, 실패하면 이유와 "다시 시도" 버튼.
  */
@@ -114,15 +116,11 @@ public class LoadingPanel extends JPanel {
      */
     private static String describe(Throwable cause) {
         if (cause instanceof SQLException e) {
-            String state = e.getSQLState() == null ? "" : e.getSQLState();
-            if (state.startsWith("08")) {
-                return "MySQL에 연결하지 못했습니다. MySQL이 켜져 있는지(brew services start mysql), "
-                        + "secret.properties의 db.url(호스트·포트)이 맞는지 확인하세요.\n\n" + e.getMessage();
+            if ("90020".equals(e.getSQLState())) {   // H2: DB 파일이 다른 프로그램에서 열려 있음
+                return "뉴스반도가 이미 실행 중입니다. 다른 뉴스반도 창을 닫고 \"다시 시도\"를 누르세요.";
             }
-            if (state.equals("28000")) {
-                return "MySQL 로그인에 실패했습니다. secret.properties의 db.user·db.password를 확인하세요.\n\n" + e.getMessage();
-            }
-            return "DB 작업 중 오류가 났습니다.\n\n" + e.getMessage();
+            return "내장 DB 작업 중 오류가 났습니다. 계속되면 프로그램을 닫고 " + Database.FOLDER
+                    + " 폴더를 지운 뒤 다시 실행하세요 (다음 실행 때 새로 만듭니다).\n\n" + e.getMessage();
         }
         return cause.getMessage() == null ? cause.toString() : cause.getMessage();
     }

@@ -1,73 +1,57 @@
 package com.newsbando.db;
 
 import java.io.IOException;
-import java.io.InputStream;
+import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.util.Properties;
 
 import com.newsbando.app.Resources;
 
 /**
- * MySQL 접속 정보를 들고 있다가 필요할 때 연결을 연다.
- * 접속 정보는 src/main/resources/secret.properties(git 제외)의 db.url, db.user, db.password다.
+ * 프로그램 안에 들어 있는 H2 DB(파일 DB)에 연결한다. 따로 설치할 DB 서버나 접속 정보가 필요 없다.
+ * DB 파일은 사용자 홈의 .newsbando 폴더에 생긴다 (newsbando.mv.db). 지워도 다음 실행 때 다시 만든다.
  * 조회마다 연결을 새로 열어 스레드끼리 연결을 같이 쓰지 않는다.
  */
 public final class Database {
 
-    private static final String SECRET = "/secret.properties";
+    /** DB 파일이 생기는 폴더 */
+    public static final Path FOLDER = Path.of(System.getProperty("user.home"), ".newsbando");
+
     private static final String SCHEMA = "/db/schema.sql";
+    /** 식별자를 소문자로(MySQL과 같은 모양), 마지막 연결을 닫아도 프로그램이 끝날 때까지 DB를 열어 둠(연결이 빨라짐) */
+    private static final String OPTIONS = ";DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1";
 
     private final String url;
-    private final String user;
-    private final String password;
 
     /**
-     * 접속 정보로 객체를 만든다. 연결은 {@link #open()}을 부를 때 연다.
+     * JDBC 주소로 객체를 만든다. 연결은 {@link #open()}을 부를 때 연다.
      *
-     * @param url      JDBC 주소 (예: jdbc:mysql://localhost:3306/newsbando?createDatabaseIfNotExist=true)
-     * @param user     사용자 이름
-     * @param password 비밀번호
+     * @param url JDBC 주소 (예: jdbc:h2:file:/Users/me/.newsbando/newsbando;DATABASE_TO_LOWER=TRUE)
      */
-    public Database(String url, String user, String password) {
+    public Database(String url) {
         this.url = url;
-        this.user = user;
-        this.password = password;
     }
 
     /**
-     * secret.properties를 읽어 객체를 만든다.
+     * 사용자 홈의 .newsbando 폴더에 있는 내장 DB를 쓰는 객체를 만든다.
      *
-     * @return 접속 정보를 담은 객체
-     * @throws IOException 파일이 없거나 필요한 값이 빠진 경우
+     * @return 내장 DB
      */
-    public static Database fromSecretFile() throws IOException {
-        Properties props = new Properties();
-        try (InputStream in = Database.class.getResourceAsStream(SECRET)) {
-            if (in == null) {
-                throw new IOException("secret.properties가 없습니다. src/main/resources/secret.properties.example을 "
-                        + "secret.properties로 복사해 DB 접속 정보를 적은 뒤 다시 빌드하세요.");
-            }
-            props.load(in);
-        }
-        String url = props.getProperty("db.url");
-        String user = props.getProperty("db.user");
-        if (url == null || user == null) {
-            throw new IOException("secret.properties에 db.url과 db.user가 필요합니다.");
-        }
-        return new Database(url.strip(), user.strip(), props.getProperty("db.password", ""));
+    public static Database embedded() {
+        String file = FOLDER.resolve("newsbando").toAbsolutePath().toString().replace('\\', '/');
+        return new Database("jdbc:h2:file:" + file + OPTIONS);
     }
 
     /**
-     * 새 DB 연결을 연다.
+     * 새 DB 연결을 연다. 처음이면 DB 파일을 만든다.
      *
      * @return DB 연결 (다 쓰면 닫는다)
-     * @throws SQLException 연결하지 못한 경우 (MySQL이 꺼져 있거나 접속 정보가 틀림)
+     * @throws SQLException 연결하지 못한 경우 (예: 뉴스반도가 이미 실행 중이라 DB 파일이 잠김)
      */
     public Connection open() throws SQLException {
-        return DriverManager.getConnection(url, user, password);
+        return DriverManager.getConnection(url, "sa", "");
     }
 
     /**

@@ -9,6 +9,7 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
+import java.awt.Stroke;
 import java.awt.geom.Path2D;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -130,6 +131,7 @@ public class ErdPanel extends JPanel {
      */
     private void paintTable(Graphics2D g2, Table t, Rectangle box) {
         FontMetrics fm = g2.getFontMetrics();
+        Stroke thin = g2.getStroke();
         g2.setColor(Color.WHITE);
         g2.fill(box);
         g2.setColor(HEADER_BG);
@@ -160,6 +162,7 @@ public class ErdPanel extends JPanel {
         g2.setColor(BOX_BORDER);
         g2.setStroke(new BasicStroke(1.5f));
         g2.draw(box);
+        g2.setStroke(thin);   // 다음 테이블의 줄 구분선이 굵어지지 않게 되돌린다
     }
 
     /**
@@ -279,7 +282,7 @@ public class ErdPanel extends JPanel {
     private void paintCaption(Graphics2D g2) {
         int bottom = boxes.values().stream().mapToInt(r -> r.y + r.height).max().orElse(MARGIN);
         g2.setColor(MUTED);
-        g2.drawString("실행 중인 MySQL에서 JDBC DatabaseMetaData로 읽어 그린 ERD입니다 (행 수는 지금 값).", MARGIN, bottom + 44);
+        g2.drawString("실행 중인 내장 DB(H2)에서 JDBC DatabaseMetaData로 읽어 그린 ERD입니다 (행 수는 지금 값).", MARGIN, bottom + 44);
         g2.drawString("region 1 : N headline (지역마다 헤드라인 여러 개) · region 1 : N region (상위 지역 하나에 하위 지역 여러 개)",
                 MARGIN, bottom + 68);
     }

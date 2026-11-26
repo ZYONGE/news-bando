@@ -15,11 +15,11 @@
     </properties>
 
     <dependencies>
-        <!-- MySQL JDBC 드라이버 (GPLv2 + Universal FOSS Exception) -->
+        <!-- 내장 DB: 프로그램 안에서 도는 SQL DB (MPL 2.0 / EPL 1.0). 따로 설치할 DB 서버가 필요 없다. -->
         <dependency>
-            <groupId>com.mysql</groupId>
-            <artifactId>mysql-connector-j</artifactId>
-            <version>9.6.0</version>
+            <groupId>com.h2database</groupId>
+            <artifactId>h2</artifactId>
+            <version>2.5.252</version>
         </dependency>
         <!-- GeoJSON 읽기 (Apache 2.0) -->
         <dependency>

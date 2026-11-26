@@ -22,6 +22,11 @@ public final class HeadlineReader {
     /** 분류 전 헤드라인을 모아 두는 구역 이름 */
     public static final String UNCLASSIFIED = "미분류";
 
+    /** 칸마다 최대 글자 수 (schema.sql의 headline 열 길이와 같게 맞춘다) */
+    private static final int MAX_PRESS = 60;
+    private static final int MAX_CATEGORY = 20;
+    private static final int MAX_TITLE = 300;
+
     /**
      * 객체를 만들지 않는다. 정적 메소드만 쓴다.
      */
@@ -78,11 +83,24 @@ public final class HeadlineReader {
             Headline headline = parseLine(region, line);
             if (headline == null) {
                 warnings.add(lineNo + "번째 줄: \"날짜 | 언론사 | 분야 | 제목\" 형식이 아님 (날짜는 YYYY-MM-DD)");
+            } else if (tooLong(headline)) {
+                warnings.add(lineNo + "번째 줄: 너무 김 (언론사 " + MAX_PRESS + "자, 분야 " + MAX_CATEGORY
+                        + "자, 제목 " + MAX_TITLE + "자까지)");
             } else {
                 headlines.add(headline);
             }
         }
         return headlines;
+    }
+
+    /**
+     * DB 열 길이(schema.sql)보다 긴 칸이 있는지 알려 준다. 긴 줄이 하나라도 DB에 들어가면 저장 전체가 실패하므로 미리 거른다.
+     *
+     * @param h 헤드라인
+     * @return 너무 긴 칸이 있으면 true
+     */
+    private static boolean tooLong(Headline h) {
+        return h.press().length() > MAX_PRESS || h.category().length() > MAX_CATEGORY || h.title().length() > MAX_TITLE;
     }
 
     /**
