@@ -70,46 +70,40 @@ $MS -i "$TMP/units.geojson" "$TMP/north.json" combine-files snap \
 FIELDS=code,name,level,parentCode,parentName,lx,ly
 LABEL='lx=Math.round(this.innerX*10000)/10000, ly=Math.round(this.innerY*10000)/10000'
 
-# 레이어 하나를 TopoJSON으로 내보낸 뒤 다듬어 GeoJSON으로 저장한다.  $1: 이름, 나머지: mapshaper 명령
+# 레이어 하나를 단순화해 TopoJSON으로 내보낸 뒤 다듬어 GeoJSON으로 저장한다.
+#   $1: 이름, $2: 단순화 비율, 나머지: 단순화와 이름 기준점(LABEL) 사이에 넣을 mapshaper 명령
 build_level() {
-  local name="$1"; shift
-  $MS -i "$TMP/all.json" "$@" -filter-fields $FIELDS \
+  local name="$1" simplify="$2"; shift 2
+  $MS -i "$TMP/all.json" -simplify visvalingam weighted "$simplify" keep-shapes \
+    "$@" -each "$LABEL" -filter-fields $FIELDS \
     -o format=topojson no-quantization "$TMP/$name.topojson"
   python3 -I smooth_topojson.py "$TMP/$name.topojson" "$OUT/$name.geojson" "$SMOOTH"
 }
 
 # 0단계: 남한·북한 두 덩어리, 작은 섬 제거
-build_level peninsula \
-  -simplify visvalingam weighted "$L0_SIMPLIFY" keep-shapes \
+build_level peninsula "$L0_SIMPLIFY" \
   -dissolve nation \
   -filter-islands min-area="$L0_MIN_ISLAND" \
-  -each 'code = nation == "north" ? "99" : "00", name = nation == "north" ? "북한" : "대한민국", level="nation", parentCode=null, parentName=null' \
-  -each "$LABEL"
+  -each 'code = nation == "north" ? "99" : "00", name = nation == "north" ? "북한" : "대한민국", level="nation", parentCode=null, parentName=null'
 
 # 1단계: 시·도 16개 + 북한
-build_level sido \
-  -simplify visvalingam weighted "$L1_SIMPLIFY" keep-shapes \
+build_level sido "$L1_SIMPLIFY" \
   -dissolve sido copy-fields=sidonm \
-  -each 'code=sido, name=sidonm, level="sido", parentCode=null, parentName=null' \
-  -each "$LABEL"
+  -each 'code=sido, name=sidonm, level="sido", parentCode=null, parentName=null'
 
 # 2단계: 시·군·구. 하위 지역이 없는 세종·북한도 같은 비율로 넣어(level="sido") 배경 경계가 어긋나지 않게 한다.
-build_level sigungu \
-  -simplify visvalingam weighted "$L2_SIMPLIFY" keep-shapes \
+build_level sigungu "$L2_SIMPLIFY" \
   -dissolve city copy-fields=cityName,sido,sidonm \
   -each 'whole = sido == "36" || sido == "99",
          code = whole ? sido : city, name = whole ? sidonm : cityName, level = whole ? "sido" : "sigungu",
-         parentCode = whole ? null : sido, parentName = whole ? null : sidonm' \
-  -each "$LABEL"
+         parentCode = whole ? null : sido, parentName = whole ? null : sidonm'
 
 # 3단계: 특례시 일반구 + 배경용 전국 시·군·구(세종·북한 포함)를 같은 비율로 한 번에 단순화한다.
 #    3단계 화면은 이 레이어 하나만 그리므로, 특례시 바깥 경계와 주변 시·군·구 경계가 정확히 같다.
-build_level gu \
-  -simplify visvalingam weighted "$L3_SIMPLIFY" keep-shapes \
+build_level gu "$L3_SIMPLIFY" \
   -each 'isG = isGu && special, whole = sido == "36" || sido == "99",
          code = whole ? sido : isG ? sgg : city, name = whole ? sidonm : isG ? guName : cityName,
          level = whole ? "sido" : isG ? "gu" : "sigungu",
-         parentCode = whole ? null : isG ? city : sido, parentName = whole ? null : isG ? cityName : sidonm' \
-  -each "$LABEL"
+         parentCode = whole ? null : isG ? city : sido, parentName = whole ? null : isG ? cityName : sidonm'
 
 ls -l "$OUT"
