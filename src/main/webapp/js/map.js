@@ -266,20 +266,30 @@
      */
     function childAt(v, point) {
         if (v.level === 0) {
-            const south = data.nation.find(function (f) { return hasChildren(f) && d3.geoContains(f, point); });
+            const south = enterableAt(data.nation, point);
             return south ? { level: 1, sido: null, city: null } : null;
         }
         if (v.level === 1) {
-            const sido = data.sido.find(function (f) { return hasChildren(f) && d3.geoContains(f, point); });
+            const sido = enterableAt(data.sido, point);
             return sido ? { level: 2, sido: sido, city: null } : null;
         }
         if (v.level === 2) {
-            const city = data.sigungu.find(function (f) {
-                return f.properties.parentCode === v.sido.properties.code && hasChildren(f) && d3.geoContains(f, point);
-            });
+            const city = enterableAt(data.sigungu.filter(function (f) {
+                return f.properties.parentCode === v.sido.properties.code;
+            }), point);
             return city ? { level: 3, sido: v.sido, city: city } : null;
         }
         return null;
+    }
+
+    /**
+     * 주어진 위치를 품고 있으면서 하위 지역(들어갈 단계)이 있는 지역을 찾는다.
+     * @param {Object[]} features 찾을 GeoJSON Feature 목록
+     * @param {number[]} point [경도, 위도]
+     * @returns {Object|undefined} 찾은 Feature, 없으면 undefined
+     */
+    function enterableAt(features, point) {
+        return features.find(function (f) { return hasChildren(f) && d3.geoContains(f, point); });
     }
 
     /**
@@ -302,12 +312,12 @@
      */
     function sameLevelAt(v, point) {
         if (v.level === 2) {
-            const sido = data.sido.find(function (f) { return hasChildren(f) && d3.geoContains(f, point); });
+            const sido = enterableAt(data.sido, point);
             if (sido) return { level: 2, sido: sido, city: null };
         }
         if (v.level === 3) {
-            const city = data.sigungu.find(function (f) { return hasChildren(f) && d3.geoContains(f, point); });
-            if (city) return { level: 3, sido: findSido(city.properties.parentCode), city: city };
+            const city = enterableAt(data.sigungu, point);
+            if (city) return cityView(city);
         }
         return v;
     }
@@ -425,8 +435,7 @@
         if (isContext && p.level === "sigungu") {
             goTo({ level: 2, sido: findSido(p.parentCode), city: null });
         } else if (isContext && p.level === "gu") {
-            const city = data.sigungu.find(function (f) { return f.properties.code === p.parentCode; });
-            goTo({ level: 3, sido: findSido(city.properties.parentCode), city: city });
+            goTo(cityView(findSigungu(p.parentCode)));
         } else if (!hasChildren(feature)) {
             selectRegion(feature);
             goTo(view);   // 움직이는 도중에 클릭했으면 지금 단계 화면으로 다시 맞춘다
@@ -435,8 +444,17 @@
         } else if (p.level === "sido") {
             goTo({ level: 2, sido: feature, city: null });
         } else {
-            goTo({ level: 3, sido: findSido(p.parentCode), city: feature });
+            goTo(cityView(feature));
         }
+    }
+
+    /**
+     * 특례시 하나를 고른 3단계를 만든다.
+     * @param {Object} city 특례시(시·군·구) GeoJSON Feature
+     * @returns {Object} 그 특례시의 3단계
+     */
+    function cityView(city) {
+        return { level: 3, sido: findSido(city.properties.parentCode), city: city };
     }
 
     /**
@@ -446,6 +464,15 @@
      */
     function findSido(code) {
         return data.sido.find(function (f) { return f.properties.code === code; });
+    }
+
+    /**
+     * 시·군·구 코드로 시·군·구 Feature를 찾는다.
+     * @param {string} code 시·군·구 코드
+     * @returns {Object} 시·군·구 GeoJSON Feature
+     */
+    function findSigungu(code) {
+        return data.sigungu.find(function (f) { return f.properties.code === code; });
     }
 
     /**
@@ -511,8 +538,7 @@
     function regionPath(feature) {
         const p = feature.properties;
         if (p.level === "gu") {
-            const city = data.sigungu.find(function (f) { return f.properties.code === p.parentCode; });
-            return [city.properties.parentName, p.parentName, p.name];
+            return [findSigungu(p.parentCode).properties.parentName, p.parentName, p.name];
         }
         return p.parentName ? [p.parentName, p.name] : [p.name];
     }
