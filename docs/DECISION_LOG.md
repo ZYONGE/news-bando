@@ -351,3 +351,16 @@
   - ERD는 그림을 미리 그려 두지 않고, 시작할 때 JDBC `DatabaseMetaData`로 실제 테이블·열·키·행 수를 읽어 그린다
   - 실행 JAR는 `maven-shade-plugin`으로 라이브러리를 함께 묶음
 
+
+## D-020. devcheck 점검: 코드 단순화와 기존 버그 4건 수정
+
+- **날짜:** 2026-11-26
+- **범위:** `java-swing-version` 브랜치
+- **배경:** devcheck 1단계(code-simplifier로 패키지마다 단순화)를 했다. 2단계(Playwright)·3단계(axe·화면 리뷰)는 웹 전용이라 Swing 버전에는 해당 없음. 단순화는 공개 API(`javap -public`)가 같고, 시험용 MySQL에서 원본·수정본 JAR의 조회 결과와 지도·뉴스·ERD 화면 그림이 바이트 단위로 같음을 확인했다. 점검 중 기존 버그가 나왔다
+- **결정 (사용자):** 점검에서 나온 기존 버그 1~4번을 고친다
+- **Claude가 정한 세부:**
+  1. 2·3단계에서 흐린 배경의 세종·북한을 누르면 뉴스는 그 지역으로 좁혀지는데 지도에 선택 색이 없었다 → 배경 지역도 고른 지역이면 고른 색으로 칠함 (`MapPanel.contextFillColor`)
+  2. 불러온 뒤 화면을 만들다 예외가 나면 불러오기 화면이 100%에 멈추고 "다시 시도"가 안 나왔다 → `StartupWorker.done()`이 그 예외도 실패로 넘기고(표준 오류에 스택 출력), `MainFrame`은 만들다 만 화면을 지우고 불러오기 화면에 이유를 보임. 다시 시도해도 뒤로 버튼 리스너가 겹치지 않게 리스너는 창을 만들 때 한 번만 붙임
+  3. 저장 실패 뒤 연결이 끊긴 경우 `rollback`·`setAutoCommit(true)`의 새 예외가 원래 실패 이유를 가렸다 → 되돌리기 실패는 원래 예외에 `addSuppressed`로 붙이고, 자동 커밋 복구는 성공했을 때만 (실패한 연결은 바로 닫힘)
+  4. 검색칸에 글자를 쓰다 Esc를 누르면 지도도 한 단계 위로 갔다 → 초점이 글자 칸(`JTextComponent`)에 있으면 Esc가 지도를 움직이지 않음
+- **고치지 않고 남긴 것:** 지금 데이터·호출로는 일어나지 않는 방어 코드 문제(잘못된 GeoJSON에서 NullPointerException, LIKE `ESCAPE` 절, 오류 문구의 "null", `schema.sql` 줄 끝 주석, regions.csv 상위 지역 순환 등). 목록은 devcheck 작업 폴더의 `log.md`

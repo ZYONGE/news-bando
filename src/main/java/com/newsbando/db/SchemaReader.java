@@ -60,23 +60,36 @@ public final class SchemaReader {
         String catalog = conn.getCatalog();
         List<Table> tables = new ArrayList<>();
         for (String table : TABLES) {
-            Set<String> pk = primaryKeys(meta, catalog, table);
-            Map<String, String> fk = foreignKeys(meta, catalog, table);
-            List<Column> columns = new ArrayList<>();
-            try (ResultSet rs = meta.getColumns(catalog, null, table, null)) {
-                while (rs.next()) {
-                    String name = rs.getString("COLUMN_NAME");
-                    String type = rs.getString("TYPE_NAME");
-                    if (type.startsWith("VARCHAR")) {
-                        type += "(" + rs.getInt("COLUMN_SIZE") + ")";
-                    }
-                    columns.add(new Column(name, type, pk.contains(name), fk.get(name),
-                            rs.getInt("NULLABLE") == DatabaseMetaData.columnNullable));
-                }
-            }
-            tables.add(new Table(table, columns, rowCount(conn, table)));
+            tables.add(new Table(table, columns(meta, catalog, table), rowCount(conn, table)));
         }
         return tables;
+    }
+
+    /**
+     * 테이블의 열 목록을 정의된 순서대로 읽는다. 기본 키·외래 키 정보도 함께 붙인다.
+     *
+     * @param meta    DB 메타데이터
+     * @param catalog DB 이름
+     * @param table   테이블 이름
+     * @return 열 목록
+     * @throws SQLException 읽지 못한 경우
+     */
+    private static List<Column> columns(DatabaseMetaData meta, String catalog, String table) throws SQLException {
+        Set<String> pk = primaryKeys(meta, catalog, table);
+        Map<String, String> fk = foreignKeys(meta, catalog, table);
+        List<Column> columns = new ArrayList<>();
+        try (ResultSet rs = meta.getColumns(catalog, null, table, null)) {
+            while (rs.next()) {
+                String name = rs.getString("COLUMN_NAME");
+                String type = rs.getString("TYPE_NAME");
+                if (type.startsWith("VARCHAR")) {
+                    type += "(" + rs.getInt("COLUMN_SIZE") + ")";
+                }
+                columns.add(new Column(name, type, pk.contains(name), fk.get(name),
+                        rs.getInt("NULLABLE") == DatabaseMetaData.columnNullable));
+            }
+        }
+        return columns;
     }
 
     /**

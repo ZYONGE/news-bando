@@ -357,7 +357,7 @@ public class MapPanel extends JPanel {
      */
     private MapRegion enterableAt(List<MapRegion> regions, Point2D point) {
         return regions.stream()
-                .filter(r -> MapLayers.hasChildren(r, specialCities) && r.bounds().contains(point) && r.shape().contains(point))
+                .filter(r -> MapLayers.hasChildren(r, specialCities) && contains(r, point))
                 .findFirst().orElse(null);
     }
 
@@ -396,8 +396,19 @@ public class MapPanel extends JPanel {
     private MapRegion regionAt(Point p) {
         Point2D w = toWorld(p);
         return layers.layer(view.level()).stream()
-                .filter(r -> r.bounds().contains(w) && r.shape().contains(w))
+                .filter(r -> contains(r, w))
                 .findFirst().orElse(null);
+    }
+
+    /**
+     * 지역이 지도 좌표의 한 점을 품고 있는지 알려 준다. 감싸는 사각형으로 먼저 걸러 도형 검사를 줄인다.
+     *
+     * @param region 지역
+     * @param point  지도 좌표
+     * @return 품고 있으면 true
+     */
+    private static boolean contains(MapRegion region, Point2D point) {
+        return region.bounds().contains(point) && region.shape().contains(point);
     }
 
     // ---------------------------------------------------------------- 확대·이동
@@ -437,6 +448,16 @@ public class MapPanel extends JPanel {
      */
     private Point2D toWorld(Point2D p) {
         return new Point2D.Double((p.getX() - tx) / k, (p.getY() - ty) / k);
+    }
+
+    /**
+     * 지도 좌표를 화면 좌표로 바꾼다.
+     *
+     * @param p 지도 좌표
+     * @return 화면 좌표
+     */
+    private Point2D toScreen(Point2D p) {
+        return new Point2D.Double(k * p.getX() + tx, k * p.getY() + ty);
     }
 
     /**
@@ -766,7 +787,7 @@ public class MapPanel extends JPanel {
         for (MapRegion r : layers.layer(view.level())) {
             if (isContext(r) && r.bounds().intersects(visible)) {
                 Shape s = at.createTransformedShape(r.shape());
-                g2.setColor(r.sameAs(hover) ? REGION_FILL : CONTEXT_FILL);
+                g2.setColor(contextFillColor(r));
                 g2.fill(s);
                 g2.setColor(CONTEXT_STROKE);
                 g2.draw(s);
@@ -786,7 +807,7 @@ public class MapPanel extends JPanel {
         g2.setStroke(THIN);
         for (int i = 0; i < shown.size(); i++) {
             MapRegion r = shown.get(i);
-            g2.setColor(r.sameAs(selected) ? REGION_SELECTED : r.sameAs(hover) ? REGION_HOVER : REGION_FILL);
+            g2.setColor(fillColor(r));
             g2.fill(shapes.get(i));
             g2.setColor(REGION_STROKE);
             g2.draw(shapes.get(i));
@@ -798,6 +819,38 @@ public class MapPanel extends JPanel {
             g2.setStroke(FOCUS_RING);
             g2.draw(at.createTransformedShape(focused.shape()));
         }
+    }
+
+    /**
+     * 들어간 지역의 채우기 색을 정한다. 고른 지역이 마우스 아래 지역보다 먼저다.
+     *
+     * @param region 들어간 지역
+     * @return 채우기 색
+     */
+    private Color fillColor(MapRegion region) {
+        if (region.sameAs(selected)) {
+            return REGION_SELECTED;
+        }
+        if (region.sameAs(hover)) {
+            return REGION_HOVER;
+        }
+        return REGION_FILL;
+    }
+
+    /**
+     * 흐린 배경 지역의 채우기 색을 정한다. 배경에서 바로 고를 수 있는 지역(세종, 북한)을 골랐으면 고른 색으로 칠한다.
+     *
+     * @param region 흐린 배경 지역
+     * @return 채우기 색
+     */
+    private Color contextFillColor(MapRegion region) {
+        if (region.sameAs(selected)) {
+            return REGION_SELECTED;
+        }
+        if (region.sameAs(hover)) {
+            return REGION_FILL;
+        }
+        return CONTEXT_FILL;
     }
 
     /**
@@ -814,8 +867,8 @@ public class MapPanel extends JPanel {
         for (MapRegion r : current) {
             String text = RegionDirectory.shortName(r.name());
             texts.add(text);
-            boxes.add(new LabelPlacer.Box(k * r.label().getX() + tx, k * r.label().getY() + ty,
-                    fm.stringWidth(text), fm.getHeight()));
+            Point2D center = toScreen(r.label());
+            boxes.add(new LabelPlacer.Box(center.getX(), center.getY(), fm.stringWidth(text), fm.getHeight()));
         }
         LabelPlacer.place(boxes);
 
@@ -845,7 +898,7 @@ public class MapPanel extends JPanel {
         Point2D at = mouse;
         if (region == null || at == null) {
             region = focusedRegion();
-            at = region == null ? null : new Point2D.Double(k * region.label().getX() + tx, k * region.label().getY() + ty);
+            at = region == null ? null : toScreen(region.label());
         }
         if (region == null || at == null) {
             return;

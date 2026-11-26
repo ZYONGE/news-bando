@@ -67,7 +67,7 @@ public record MapLayers(List<MapRegion> nation, List<MapRegion> sido, List<MapRe
      * @return 시·도, 없으면 null
      */
     public MapRegion findSido(String code) {
-        return sido.stream().filter(r -> r.code().equals(code)).findFirst().orElse(null);
+        return findByCode(sido, code);
     }
 
     /**
@@ -77,7 +77,18 @@ public record MapLayers(List<MapRegion> nation, List<MapRegion> sido, List<MapRe
      * @return 시·군·구, 없으면 null
      */
     public MapRegion findSigungu(String code) {
-        return sigungu.stream().filter(r -> r.code().equals(code)).findFirst().orElse(null);
+        return findByCode(sigungu, code);
+    }
+
+    /**
+     * 지역 목록에서 코드가 같은 첫 지역을 찾는다.
+     *
+     * @param regions 찾을 지역 목록
+     * @param code    지역 코드
+     * @return 지역, 없으면 null
+     */
+    private static MapRegion findByCode(List<MapRegion> regions, String code) {
+        return regions.stream().filter(r -> r.code().equals(code)).findFirst().orElse(null);
     }
 
     /**

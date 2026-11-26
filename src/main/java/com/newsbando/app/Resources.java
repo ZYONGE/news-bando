@@ -5,6 +5,7 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.io.StringWriter;
 import java.nio.charset.StandardCharsets;
 
 /**
@@ -32,7 +33,7 @@ public final class Resources {
         }
         BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8));
         reader.mark(1);
-        if (reader.read() != '﻿') {
+        if (reader.read() != '\uFEFF') {
             reader.reset();
         }
         return reader;
@@ -47,12 +48,8 @@ public final class Resources {
      */
     public static String text(String path) throws IOException {
         try (BufferedReader reader = reader(path)) {
-            StringBuilder out = new StringBuilder();
-            char[] buf = new char[8192];
-            int n;
-            while ((n = reader.read(buf)) != -1) {
-                out.append(buf, 0, n);
-            }
+            StringWriter out = new StringWriter();
+            reader.transferTo(out);
             return out.toString();
         }
     }

@@ -46,12 +46,23 @@ public class InfoPanel extends JPanel {
         for (int i = 0; i < SECTIONS.length; i++) {
             names[i] = SECTIONS[i][0];
             JComponent page = SECTIONS[i][1] == null ? new ErdPanel(tables) : htmlPage(SECTIONS[i][1]);
-            JScrollPane scroll = new JScrollPane(page);
-            scroll.setBorder(BorderFactory.createEmptyBorder());
-            scroll.getVerticalScrollBar().setUnitIncrement(16);
-            content.add(scroll, names[i]);
+            content.add(pageScroll(page), names[i]);
         }
 
+        JScrollPane menuScroll = new JScrollPane(createMenu(names));
+        menuScroll.setPreferredSize(new Dimension(180, 0));
+        menuScroll.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, UIManager.getColor("Component.borderColor")));
+        add(menuScroll, BorderLayout.WEST);
+        add(content, BorderLayout.CENTER);
+    }
+
+    /**
+     * 왼쪽 항목 목록을 만든다. 항목을 고르면 오른쪽에 그 화면을 보여 준다.
+     *
+     * @param names 항목 이름들
+     * @return 첫 항목이 골라진 목록
+     */
+    private JList<String> createMenu(String[] names) {
         JList<String> menu = new JList<>(names);
         menu.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         menu.setFixedCellHeight(36);
@@ -63,12 +74,20 @@ public class InfoPanel extends JPanel {
             }
         });
         menu.setSelectedIndex(0);
+        return menu;
+    }
 
-        JScrollPane menuScroll = new JScrollPane(menu);
-        menuScroll.setPreferredSize(new Dimension(180, 0));
-        menuScroll.setBorder(BorderFactory.createMatteBorder(0, 0, 0, 1, UIManager.getColor("Component.borderColor")));
-        add(menuScroll, BorderLayout.WEST);
-        add(content, BorderLayout.CENTER);
+    /**
+     * 오른쪽에 보일 화면을 테두리 없는 스크롤 영역에 넣는다.
+     *
+     * @param page 항목 화면
+     * @return 스크롤 영역
+     */
+    private static JScrollPane pageScroll(JComponent page) {
+        JScrollPane scroll = new JScrollPane(page);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.getVerticalScrollBar().setUnitIncrement(16);
+        return scroll;
     }
 
     /**

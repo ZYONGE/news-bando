@@ -59,7 +59,7 @@ public class ErdPanel extends JPanel {
      */
     @Override
     public Dimension getPreferredSize() {
-        layoutBoxes(getFontMetrics(getFont().deriveFont(13f)));
+        layoutBoxes(getFontMetrics(erdFont()));
         int w = MARGIN;
         int h = 0;
         for (Rectangle r : boxes.values()) {
@@ -67,6 +67,15 @@ public class ErdPanel extends JPanel {
             h = Math.max(h, r.y + r.height);
         }
         return new Dimension(w, h + 120);
+    }
+
+    /**
+     * ERD 글씨에 쓰는 글꼴(패널 글꼴의 13pt)을 돌려준다.
+     *
+     * @return ERD 글꼴
+     */
+    private Font erdFont() {
+        return getFont().deriveFont(13f);
     }
 
     /**
@@ -100,8 +109,7 @@ public class ErdPanel extends JPanel {
         try {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            Font font = getFont().deriveFont(13f);
-            g2.setFont(font);
+            g2.setFont(erdFont());
             layoutBoxes(g2.getFontMetrics());
             for (Table t : tables) {
                 paintTable(g2, t, boxes.get(t.name()));
@@ -128,6 +136,7 @@ public class ErdPanel extends JPanel {
         g2.fillRect(box.x, box.y, box.width, HEADER_H);
         g2.setColor(Color.WHITE);
         Font plain = g2.getFont();
+        Font badgeFont = plain.deriveFont(Font.BOLD, 12f);
         g2.setFont(plain.deriveFont(Font.BOLD, 14f));
         g2.drawString(t.name(), box.x + 12, box.y + 22);
         g2.setFont(plain);
@@ -138,10 +147,9 @@ public class ErdPanel extends JPanel {
         for (Column c : t.columns()) {
             g2.setColor(ROW_LINE);
             g2.drawLine(box.x, y, box.x + box.width, y);
-            String badge = c.primaryKey() ? "PK" : c.foreignKey() != null ? "FK" : "";
             g2.setColor(c.primaryKey() ? PK : FK);
-            g2.setFont(plain.deriveFont(Font.BOLD, 12f));
-            g2.drawString(badge, box.x + 12, y + 18);
+            g2.setFont(badgeFont);
+            g2.drawString(keyBadge(c), box.x + 12, y + 18);
             g2.setFont(plain);
             g2.setColor(LINE);
             g2.drawString(columnLabel(c), box.x + 48, y + 18);
@@ -170,7 +178,7 @@ public class ErdPanel extends JPanel {
                     continue;
                 }
                 String[] target = c.foreignKey().split("\\.");
-                Table toTable = tables.stream().filter(x -> x.name().equals(target[0])).findFirst().orElse(null);
+                Table toTable = findTable(target[0]);
                 if (toTable == null) {
                     continue;
                 }
@@ -284,6 +292,37 @@ public class ErdPanel extends JPanel {
      */
     private static String columnLabel(Column c) {
         return c.name() + (c.nullable() ? " (NULL 허용)" : "");
+    }
+
+    /**
+     * 열 앞에 붙일 키 표시를 정한다.
+     *
+     * @param c 열
+     * @return 기본 키면 "PK", 외래 키면 "FK", 둘 다 아니면 빈 문자열
+     */
+    private static String keyBadge(Column c) {
+        if (c.primaryKey()) {
+            return "PK";
+        }
+        if (c.foreignKey() != null) {
+            return "FK";
+        }
+        return "";
+    }
+
+    /**
+     * 이름으로 테이블을 찾는다.
+     *
+     * @param name 테이블 이름
+     * @return 테이블, 없으면 null
+     */
+    private Table findTable(String name) {
+        for (Table t : tables) {
+            if (t.name().equals(name)) {
+                return t;
+            }
+        }
+        return null;
     }
 
     /**

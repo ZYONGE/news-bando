@@ -49,7 +49,7 @@ public final class RegionDirectory {
         Region r = byCode.get(code);
         while (r != null) {
             names.add(0, r.name());
-            r = r.parentCode() == null ? null : byCode.get(r.parentCode());
+            r = parentOf(r);
         }
         return names.isEmpty() ? code : String.join(" › ", names);
     }
@@ -65,11 +65,21 @@ public final class RegionDirectory {
         if (r == null) {
             return code;
         }
-        Region parent = r.parentCode() == null ? null : byCode.get(r.parentCode());
+        Region parent = parentOf(r);
         if (parent == null) {
             return r.name();
         }
         return ("gu".equals(r.level()) ? parent.name() : shortName(parent.name())) + " " + r.name();
+    }
+
+    /**
+     * 지역의 상위 지역을 찾는다.
+     *
+     * @param region 지역
+     * @return 상위 지역, 시·도이거나 상위 지역을 모르면 null
+     */
+    private Region parentOf(Region region) {
+        return region.parentCode() == null ? null : byCode.get(region.parentCode());
     }
 
     /**

@@ -8,7 +8,6 @@ import java.awt.Font;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.sql.SQLException;
-import java.util.ArrayList;
 import java.util.List;
 
 import javax.swing.BorderFactory;
@@ -173,10 +172,9 @@ public class NewsPanel extends JPanel {
         list.setCellRenderer(new HeadlineRenderer());
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.getAccessibleContext().setAccessibleName("헤드라인 목록");
-        JScrollPane scroll = listScroll;
-        scroll.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, UIManager.getColor("Component.borderColor")));
-        scroll.getVerticalScrollBar().setUnitIncrement(16);
-        scroll.addComponentListener(new ComponentAdapter() {
+        listScroll.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, UIManager.getColor("Component.borderColor")));
+        listScroll.getVerticalScrollBar().setUnitIncrement(16);
+        listScroll.addComponentListener(new ComponentAdapter() {
             /**
              * 목록 너비가 바뀌면 칸 높이를 다시 재게 한다.
              *
@@ -188,7 +186,7 @@ public class NewsPanel extends JPanel {
                 list.setFixedCellHeight(-1);
             }
         });
-        return scroll;
+        return listScroll;
     }
 
     /**
@@ -211,8 +209,7 @@ public class NewsPanel extends JPanel {
     private void reload() {
         int id = ++requestId;
         countLabel.setText("헤드라인을 불러오는 중…");
-        String category = categoryBox.getSelectedIndex() <= 0 ? "" : (String) categoryBox.getSelectedItem();
-        new NewsSearchWorker(dao, regionCode, searchField.getText().strip(), category,
+        new NewsSearchWorker(dao, regionCode, searchField.getText().strip(), selectedCategory(),
                 items -> {
                     if (id == requestId) {
                         showItems(items);
@@ -226,16 +223,29 @@ public class NewsPanel extends JPanel {
     }
 
     /**
+     * 분야 선택 상자에서 고른 분야를 돌려준다.
+     *
+     * @return 분야, "전체 분야"를 골랐으면 빈 문자열
+     */
+    private String selectedCategory() {
+        if (categoryBox.getSelectedIndex() <= 0) {
+            return "";
+        }
+        return (String) categoryBox.getSelectedItem();
+    }
+
+    /**
      * 조회 결과를 목록에 넣고 개수를 적는다. 너무 많으면 최신 MAX_SHOWN건만 넣는다.
      *
      * @param items 최신순 헤드라인 목록
      */
     private void showItems(List<Headline> items) {
+        boolean tooMany = items.size() > MAX_SHOWN;
         model.clear();
-        model.addAll(items.size() > MAX_SHOWN ? new ArrayList<>(items.subList(0, MAX_SHOWN)) : items);
+        model.addAll(tooMany ? items.subList(0, MAX_SHOWN) : items);
         if (items.isEmpty()) {
             countLabel.setText("조건에 맞는 헤드라인이 없습니다.");
-        } else if (items.size() > MAX_SHOWN) {
+        } else if (tooMany) {
             countLabel.setText("헤드라인 " + items.size() + "건 · 최신 " + MAX_SHOWN + "건만 표시 (지역을 고르거나 검색하세요)");
         } else {
             countLabel.setText("헤드라인 " + items.size() + "건");
@@ -303,10 +313,15 @@ public class NewsPanel extends JPanel {
             int width = Math.max(120, jList.getWidth() - 40);
             title.setText("<html><body style='width:" + width + "'>" + escape(h.title()) + "</body></html>");
             meta.setText(regions.label(h.region()) + " · " + h.press() + " · " + h.date() + " · " + h.category());
-            Color bg = selected ? jList.getSelectionBackground() : jList.getBackground();
-            setBackground(bg);
-            title.setForeground(selected ? jList.getSelectionForeground() : jList.getForeground());
-            meta.setForeground(selected ? jList.getSelectionForeground() : MUTED);
+            if (selected) {
+                setBackground(jList.getSelectionBackground());
+                title.setForeground(jList.getSelectionForeground());
+                meta.setForeground(jList.getSelectionForeground());
+            } else {
+                setBackground(jList.getBackground());
+                title.setForeground(jList.getForeground());
+                meta.setForeground(MUTED);
+            }
             return this;
         }
     }
