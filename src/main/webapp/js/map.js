@@ -19,6 +19,8 @@
     const NO_CHILD_SIDO = ["36", "99"];  // 세종, 북한: 하위 지역 없음
     const LEVEL_NAMES = ["한반도", "시·도", "시·군·구", "구"];
     const LEVEL_LAYERS = ["nation", "sido", "sigungu", "gu"];
+    // 화면 맞추기 애니메이션 시간. 움직임 줄이기 설정을 켠 사용자에게는 바로 바꾼다.
+    const DURATION = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600;
 
     const svg = d3.select("#map");
     const svgNode = svg.node();
@@ -75,12 +77,18 @@
                 .join("path")
                 .on("mousemove", showTooltip)
                 .on("mouseleave", hideTooltip)
-                .on("click", onRegionClick);
+                .on("click", onRegionClick)
+                .attr("role", "button")
+                .attr("aria-label", function (d) { return d.properties.name; })
+                .on("keydown", onRegionKey);
         });
 
         svg.call(zoom).on("dblclick.zoom", null);
         listenSafariPinch();
         d3.select("#back").on("click", goBack);
+        document.addEventListener("keydown", function (event) {
+            if (event.key === "Escape") goBack();
+        });
         window.addEventListener("resize", resize);
         resize();
     }
@@ -328,17 +336,34 @@
      */
     function goTo(v) {
         setView(v);
-        svg.transition().duration(600).call(zoom.transform, homeTransform(v));
+        svg.transition().duration(DURATION).call(zoom.transform, homeTransform(v));
     }
 
     /**
      * 단계를 바꾸고 레이어·이름·위치 표시를 다시 그린다.
+     * 키보드 초점이 지도나 뒤로 버튼에 있었는데 그 요소가 숨겨지거나 꺼졌으면, 새 단계의 첫 지역으로 초점을 옮긴다.
      * @param {Object} v 바꿀 단계
      */
     function setView(v) {
+        const focused = document.activeElement;
+        const hadFocus = svgNode.contains(focused) || focused.id === "back";
         view = v;
         render();
         placeLabels(d3.zoomTransform(svgNode));
+        if (hadFocus && !canKeepFocus(focused)) {
+            const first = layers[LEVEL_LAYERS[v.level]].select("path[tabindex='0']").node();
+            if (first) first.focus({ preventScroll: true });
+        }
+    }
+
+    /**
+     * 초점이 있던 요소가 단계를 바꾼 뒤에도 보이고 누를 수 있는지 알려 준다.
+     * @param {Element} el 초점이 있던 요소
+     * @returns {boolean} 그대로 둬도 되면 true
+     */
+    function canKeepFocus(el) {
+        if (el.id === "back") return !el.disabled;
+        return el.getAttribute("tabindex") === "0" && el.parentNode.style.display !== "none";
     }
 
     /**
@@ -355,6 +380,9 @@
         // 지금 들어간 지역 밖은 흐린 배경으로 그린다.
         layers.sigungu.selectAll("path").classed("context", function (d) { return d.properties.parentCode !== sidoCode; });
         layers.gu.selectAll("path").classed("context", function (d) { return d.properties.parentCode !== cityCode; });
+        // 키보드 Tab으로는 지금 들어간 지역만 고른다 (흐린 배경 지역까지 넣으면 Tab을 수백 번 눌러야 한다).
+        layers[LEVEL_LAYERS[level]].selectAll("path")
+            .attr("tabindex", function () { return this.classList.contains("context") ? -1 : 0; });
 
         const labelData = data[LEVEL_LAYERS[level]].filter(function (d) {
             if (level === 2) return d.properties.parentCode === sidoCode;
@@ -445,6 +473,18 @@
             goTo({ level: 2, sido: feature, city: null });
         } else {
             goTo(cityView(feature));
+        }
+    }
+
+    /**
+     * 지역에 키보드 초점이 있을 때 Enter·스페이스를 누르면 클릭과 똑같이 처리한다.
+     * @param {KeyboardEvent} event 키 이벤트
+     * @param {Object} feature 초점이 있는 지역의 GeoJSON Feature
+     */
+    function onRegionKey(event, feature) {
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            onRegionClick.call(this, event, feature);
         }
     }
 

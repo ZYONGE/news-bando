@@ -11,20 +11,20 @@
         <h1>뉴스반도</h1>
         <button id="back" type="button" disabled>← 뒤로</button>
         <nav id="breadcrumb" aria-label="현재 위치"></nav>
-        <span id="level-badge"></span>
+        <span id="level-badge" aria-hidden="true"></span>
     </header>
 
     <main class="layout">
         <section class="map-wrap">
-            <svg id="map" role="img" aria-label="한반도 지도"></svg>
+            <svg id="map" role="group" aria-label="한반도 지도"></svg>
             <div id="tooltip" hidden></div>
-            <p class="hint">휠·두 손가락 스크롤: 아래로 확대 / 위로 축소 · 핀치: 확대·축소 · 드래그: 이동 · 클릭: 들어가기 / 뉴스 보기</p>
+            <p class="hint">휠·두 손가락 스크롤: 아래로 확대 / 위로 축소 · 핀치: 확대·축소 · 드래그: 이동 · 클릭: 들어가기 / 뉴스 보기 · 키보드: Tab으로 지역 고르기, Enter로 들어가기, Esc로 뒤로</p>
         </section>
 
-        <aside id="panel">
+        <aside id="panel" aria-labelledby="panel-title">
             <h2 id="panel-title">지역을 고르세요</h2>
             <p id="panel-path"></p>
-            <div id="panel-body">
+            <div id="panel-body" aria-live="polite">
                 <p class="muted">더 나뉘지 않는 지역(시·군·구)을 누르면 이곳에 그 지역의 헤드라인 목록이 나옵니다.</p>
             </div>
         </aside>
