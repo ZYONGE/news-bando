@@ -47,7 +47,7 @@ public final class HeadlineReader {
         String line;
         while ((line = reader.readLine()) != null) {
             lineNo++;
-            if (lineNo == 1 && line.startsWith("﻿")) {
+            if (lineNo == 1 && line.startsWith("\uFEFF")) {
                 line = line.substring(1);   // 메모장 등이 붙이는 BOM 제거
             }
             line = line.strip();
@@ -56,8 +56,9 @@ public final class HeadlineReader {
             }
             if (line.startsWith("[") && line.endsWith("]")) {
                 region = sectionCode(line);
-                skip = region.equals(UNCLASSIFIED) || !regionCodes.contains(region);
-                if (!region.equals(UNCLASSIFIED) && skip) {
+                boolean unknownRegion = !region.equals(UNCLASSIFIED) && !regionCodes.contains(region);
+                skip = region.equals(UNCLASSIFIED) || unknownRegion;
+                if (unknownRegion) {
                     warnings.add(lineNo + "번째 줄: 없는 지역 코드 \"" + region + "\" (이 구역을 건너뜀)");
                 }
                 continue;
