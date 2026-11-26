@@ -2,17 +2,20 @@
 
 이 저장소에서 작업하는 AI 에이전트와 개발자를 위한 프로젝트 설명과 개발 규칙이다.
 
-> 이 문서는 **`java-web-version` 브랜치** 기준이다. `main` 브랜치는 iOS 앱(React Native) + Spring Boot 구조이고 규칙도 다르다.
+> 이 문서는 **`java-swing-version` 브랜치** 기준이다. 웹 버전은 `java-web-version`, iOS 앱(React Native) + Spring Boot는 `main` 브랜치이고 규칙도 다르다.
 
 ## 프로젝트 설명
 
-**뉴스반도 (NewsBando) — Java 웹 버전** — 지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여주는 웹 서비스. Java 과목 기말고사 대체 과제용 학습 프로젝트.
+**뉴스반도 (NewsBando) — Java Swing 버전** — 지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여주는 PC용 Swing 프로그램. Java 과목 기말고사 대체 과제용 학습 프로젝트.
 
-- **localhost 안에서만** 동작: Tomcat 9 + 로컬 MySQL
-- Java 17, Maven(WAR), Servlet 4.0 (`javax.servlet`) JSON API
-- 화면: 정적 HTML + CSS + JavaScript, D3.js로 GeoJSON 지도를 SVG로 그림
+- 과제 요건: **Swing GUI + 이벤트 처리로 만든 PC 프로그램, 스레드 사용, DB 연동**. 평가: 기능 완성도, UI/UX, 코드 품질, 결과보고서, 3분 시연 영상, 스레드, DB (D-019)
+
+- **이 컴퓨터 안에서만** 동작: Swing 프로그램(실행 JAR) + 로컬 MySQL
+- Java 17, Maven(실행 JAR, maven-shade-plugin), JDBC(MySQL Connector/J), Gson, FlatLaf
+- 화면: Swing + Java2D로 GeoJSON 지도를 그림 (메르카토르 투영, `AffineTransform`으로 확대·이동)
+- 스레드: `StartupWorker`(시작 불러오기 + 진행 막대), `NewsSearchWorker`(뉴스 조회·검색), 둘 다 `SwingWorker`
 - **외부 API 사용 안 함** (외부 뉴스 API, 외부 LLM API 모두)
-- 뉴스 데이터: 직접 만든 헤드라인 약 500개(가상 언론사)를 txt 파일 하나(`src/main/resources/data/news/headlines.txt`)에 지역별 구역으로 적음 → Java 리더로 읽기 → (지금) 서버 메모리 / (DB 개설 후) MySQL. 지역 분류는 로컬 LLM 스크립트(`tools/news/`, 본체 미정)
+- 뉴스 데이터: 헤드라인 약 2,300개(대부분 지어낸 문장 + 가상 언론사, 일부 실제 기사 제목 + 실제 언론사)를 txt 파일 하나(`src/main/resources/data/news/headlines.txt`)에 지역별 구역으로 적음 → 프로그램 시작 때 Java 리더로 읽어 MySQL에 다시 넣기 → 화면은 DB에서 조회. 지역 분류는 로컬 LLM 스크립트(`tools/news/`, 본체 미정)
 - 지역: 시·도 → 시·군·구 → (특례시만) 일반구, 북한은 단일 지역
 
 자세한 내용은 아래 문서가 기준이다.
@@ -26,14 +29,14 @@
 
 ## ⚠️ 현재 단계
 
-- 지도 작업은 **트랙 1 (지도 데이터)** → **트랙 2 (그래픽 적용)** 순서다. 트랙 1과 트랙 2 동작 데모는 완료, 스타일은 사용자의 참고 이미지를 받은 뒤 맞춘다.
+- 지도 데이터(트랙 1)는 완료. 웹 버전의 지도 동작을 Swing으로 옮겼다 (D-019). 색·선 스타일은 사용자의 참고 이미지를 받은 뒤 맞춘다.
 - **함부로 코드를 짜지 않는다.** 사용자가 특정 작업을 명시적으로 요청한 경우에만 코드를 작성·수정한다.
   - "어떻게 만들지", "설계해 줘" 같은 요청은 코드가 아니라 문서·설명으로 답한다.
   - 코드가 필요해 보이면 먼저 사용자에게 묻는다.
 - `docs/DECISION.md`의 **미결정 항목**에 걸린 기능은 결정 전까지 구현하지 않는다.
-- Java 코드는 `com.newsbando.news`(헤드라인 리더 + `/api/news` 서블릿)뿐이다. 서블릿은 서버가 시작될 때 `headlines.txt`를 읽으므로, 파일을 고치면 다시 빌드·배포해야 한다. 형식은 `docs/DECISION.md` 5절.
+- Java 패키지는 기능별 `app`·`db`·`region`·`map`·`news`·`info` (`docs/DECISION.md` 6절). 프로그램이 시작할 때 `headlines.txt`를 MySQL에 다시 넣으므로, 파일을 고치면 다시 빌드해 실행한다. 형식은 `docs/DECISION.md` 5절.
 - 지도 데이터는 화면 단계마다 단순화 비율이 다르다. 한 화면에는 한 단계의 레이어만 그린다 (경계가 조금씩 어긋나므로).
-- GeoJSON 바깥 고리는 반드시 시계 방향이어야 한다 (`smooth_topojson.py`가 맞춤). RFC 7946 방향이면 d3-geo가 도형을 지구 전체로 그린다.
+- GeoJSON 바깥 고리는 시계 방향으로 만든다 (`smooth_topojson.py`가 맞춤, 웹 버전 d3-geo용). Swing 버전은 짝홀 규칙으로 채워 방향과 상관없다.
 - 경계선은 TopoJSON arc 단위로 둥글게 다듬는다. 지역마다 따로 다듬으면 이웃 사이에 틈이 생긴다.
 
 ## 개발 규칙
@@ -50,18 +53,19 @@
 
 - **코드는 최소한으로, 가장 단순하게, 필요한 것만** 만든다. 당장 쓰지 않는 추상화·설정·라이브러리·파일을 미리 넣지 않는다.
 - **Java 파일은 모두 기능별로** 나눈다: `src/main/java/com/newsbando/<기능>/` (계층별 controller/service/dao로 나누지 않는다)
-- **Java 외의 파일은 종류별로** 나눈다: `webapp/css/`, `webapp/js/`, `webapp/js/lib/`, `webapp/data/`, `webapp/mock/`, `resources/data/`, `resources/data/news/`
+- **Java 외의 파일은 종류별로** 나눈다: `resources/data/`, `resources/data/map/`, `resources/data/news/`, `resources/db/`, `resources/info/`
 - **모든 메소드(함수)에 설명 주석을 단다.** Java는 Javadoc, JavaScript는 JSDoc, 스크립트도 같다.
-- Tomcat 9는 Servlet 4.0이므로 `javax.servlet.*`를 쓴다. `jakarta.*`(Tomcat 10 이상용)를 쓰지 않는다.
-- 외부 API를 부르지 않는다. 라이브러리는 무료·오픈소스만, CDN 대신 로컬 파일로 둔다.
+- Swing 화면은 화면 스레드(EDT)에서만 고친다. DB·파일 같은 오래 걸리는 일은 `SwingWorker`로 백그라운드에서 한다.
+- DB 연결은 조회마다 새로 연다 (스레드끼리 `Connection`을 같이 쓰지 않음). SQL 값은 `PreparedStatement`로 넘긴다.
+- 외부 API를 부르지 않는다. 라이브러리는 무료·오픈소스만 쓰고 Maven으로 받아 실행 JAR에 묶는다.
 - 지역 코드(`code`)는 GeoJSON, `regions.csv`, DB, API에서 모두 같은 값을 쓴다.
 - 비밀 값(DB 비밀번호 등)은 `src/main/resources/secret.properties`에만 둔다 (`.gitignore` 대상). 절대 커밋하지 않는다.
-- 변경 후 빌드(`mvn package`)해서 확인한다.
+- 변경 후 빌드(`mvn clean package`)해서 확인한다.
 
 ### 3. 저작권·법률 준수
 
 - 모든 작업은 저작권·법률에 근거한 범위 안에서 한다.
-- 헤드라인은 직접 만든 샘플 데이터이고 언론사 이름은 가상으로 만든다. 화면에 "샘플 데이터"를 표시한다. 크롤링하지 않는다.
+- 지어낸 헤드라인은 언론사 이름을 가상으로 만들고 "(가상)"을 붙인다. 실제 기사 제목은 실제 언론사·게재일을 출처로 화면에 보이고 기사 링크는 화면에 넣지 않는다 (D-018). 화면에 "샘플 데이터"를 표시한다. 크롤링하지 않는다.
 - 지도 데이터 출처(admdongkor·SGIS, CC BY 4.0 + 공공누리 1유형)를 보고서와 화면 하단에 반드시 표기한다. 문구는 `docs/DATA_SOURCE.md`.
 - 위키백과 문장, 언론사 로고 등 제3자 저작물·상표를 허락 없이 쓰지 않는다.
 
@@ -83,22 +87,17 @@
 ## 명령어
 
 ```bash
-mvn package                                         # target/newsbando.war 생성
-cp target/newsbando.war "$CATALINA_HOME/webapps/"   # Tomcat 9에 배포
-"$CATALINA_HOME/bin/catalina.sh" run                # Tomcat 9 실행 → http://localhost:8080/newsbando/
+mvn clean package                                   # target/newsbando.jar 생성 (라이브러리 포함)
+java -jar target/newsbando.jar                      # 프로그램 실행 (MySQL이 켜져 있어야 함)
 tools/map/build-map-data.sh                         # 지도 GeoJSON 다시 만들기 (원본은 tools/map/source/, L0_SIMPLIFY~L3_SIMPLIFY로 단계별 비율 조정)
 python3 -I tools/map/make_regions_csv.py            # regions.csv 다시 만들기
-curl 'http://localhost:<포트>/newsbando/api/news?region=41111'   # 뉴스 API 확인
 ```
 
 ## 로컬 환경 메모
 
 - **JDK**: 이 Mac의 기본 `java`는 17(Temurin)이라 따로 설정할 필요가 없다. Homebrew로 openjdk@21, openjdk 27(Maven 의존성)도 설치되어 있다.
 - **Maven 3.10.2**: Homebrew로 설치함 (2026-11-24). Maven이 JDK 27로 돌기 때문에 빌드할 때 `JAVA_HOME=/opt/homebrew/opt/openjdk@17`을 지정한다.
-- **Tomcat 9.0.117**: `CATALINA_HOME=/Users/jiyongkim/Developer/Server/apache-tomcat-9.0.117` (직접 설치, 다른 프로젝트도 같이 씀).
-  - 공용 `conf/server.xml`·`webapps/`는 고치지 않는다. 이 프로젝트는 따로 만든 `CATALINA_BASE`(conf 복사 + 포트만 바꿈)로 띄운다.
+- **MySQL 9.6.0**: Homebrew `mysql`. root에는 비밀번호가 있어 Claude가 접속할 수 없다. 이 프로그램용 사용자와 `src/main/resources/secret.properties`는 사용자가 만든다 (README "How to Run").
+  - Claude가 확인할 때는 scratchpad에 따로 띄운 시험용 MySQL(`mysqld --initialize-insecure`, 다른 포트)과 클래스패스 앞쪽의 시험용 `secret.properties`를 쓰고, 끝나면 지운다. 사용자의 MySQL은 건드리지 않는다.
 - **Node.js 24**: mapshaper를 `npx -y mapshaper@0.8.7`로 실행한다 (전역 설치 안 함).
-- **데모 실행**: `mvn clean package` → WAR를 `CATALINA_BASE/webapps/`에 복사 → `catalina.sh run`. 이전 빌드의 클래스가 남지 않도록 `clean`을 꼭 넣는다.
 - **지도 원본 데이터**: `tools/map/source/`에 받아 둔다 (약 48MB, `.gitignore` 대상). 받는 주소는 `docs/DATA_SOURCE.md`.
-- **MySQL 9.6.0**: Homebrew `mysql`로 설치되어 있다 (평소엔 꺼져 있음). DB는 추후 개설.
-- **포트**: 8080은 다른 프로젝트의 Tomcat이나 Docker 컨테이너(Oracle ORDS)가 쓰고 있을 수 있다. 그쪽은 건드리지 말고, 비어 있는 다른 포트로 띄운 뒤 사용자에게 `http://localhost:<포트>/newsbando/` 주소를 알려 준다.

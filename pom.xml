@@ -6,29 +6,37 @@
 
     <groupId>com.newsbando</groupId>
     <artifactId>newsbando</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
-    <packaging>war</packaging>
+    <version>0.2.0-SNAPSHOT</version>
+    <packaging>jar</packaging>
 
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <!-- WAR 안 파일 날짜를 빌드 시각으로 찍는다. 기본값(1980-02-01)이면 Tomcat의
-             Last-Modified·ETag가 빌드마다 같아져 브라우저가 예전 파일을 계속 쓴다. -->
-        <project.build.outputTimestamp>${maven.build.timestamp}</project.build.outputTimestamp>
     </properties>
 
     <dependencies>
-        <!-- Tomcat 9가 제공하는 Servlet 4.0 API (javax). WAR에는 넣지 않는다. -->
+        <!-- MySQL JDBC 드라이버 (GPLv2 + Universal FOSS Exception) -->
         <dependency>
-            <groupId>javax.servlet</groupId>
-            <artifactId>javax.servlet-api</artifactId>
-            <version>4.0.1</version>
-            <scope>provided</scope>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <version>9.6.0</version>
+        </dependency>
+        <!-- GeoJSON 읽기 (Apache 2.0) -->
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>2.15.0</version>
+        </dependency>
+        <!-- Swing 화면 테마 (Apache 2.0) -->
+        <dependency>
+            <groupId>com.formdev</groupId>
+            <artifactId>flatlaf</artifactId>
+            <version>3.8</version>
         </dependency>
     </dependencies>
 
     <build>
-        <!-- target/newsbando.war → http://localhost:8080/newsbando/ -->
+        <!-- target/newsbando.jar → java -jar target/newsbando.jar -->
         <finalName>newsbando</finalName>
         <plugins>
             <plugin>
@@ -36,10 +44,39 @@
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.16.0</version>
             </plugin>
+            <!-- 라이브러리를 함께 묶은 실행 JAR 하나를 만든다 -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-war-plugin</artifactId>
-                <version>3.5.1</version>
+                <artifactId>maven-shade-plugin</artifactId>
+                <version>3.6.2</version>
+                <executions>
+                    <execution>
+                        <phase>package</phase>
+                        <goals>
+                            <goal>shade</goal>
+                        </goals>
+                        <configuration>
+                            <createDependencyReducedPom>false</createDependencyReducedPom>
+                            <transformers>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ManifestResourceTransformer">
+                                    <mainClass>com.newsbando.app.NewsBandoApp</mainClass>
+                                </transformer>
+                                <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
+                            </transformers>
+                            <filters>
+                                <filter>
+                                    <artifact>*:*</artifact>
+                                    <excludes>
+                                        <exclude>META-INF/*.SF</exclude>
+                                        <exclude>META-INF/*.DSA</exclude>
+                                        <exclude>META-INF/*.RSA</exclude>
+                                        <exclude>META-INF/MANIFEST.MF</exclude>
+                                    </excludes>
+                                </filter>
+                            </filters>
+                        </configuration>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

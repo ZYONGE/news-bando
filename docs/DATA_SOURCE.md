@@ -6,10 +6,10 @@
 
 | 파일 | 화면 단계 | 내용 | 개수 | 단순화 | 용량 |
 |---|---|---|---|---|---|
-| `src/main/webapp/data/peninsula.geojson` | 0단계 (한반도) | 남한·북한 두 덩어리 실루엣, 50km² 미만 섬 제거 | 2 | 0.05% | 16KB |
-| `src/main/webapp/data/sido.geojson` | 1단계 (남한) | 시·도 16개 + 북한 1개 | 17 | 0.3% | 76KB |
-| `src/main/webapp/data/sigungu.geojson` | 2단계 (도 화면) | 시·군·구 229개 (특례시 외 일반구는 시로 합침) + 배경용 세종·북한 (`level: "sido"`) | 231 | 1% | 451KB |
-| `src/main/webapp/data/gu.geojson` | 3단계 (특례시) | 특례시(수원·고양·용인·화성·창원)의 일반구 19개 + 배경용 시·군·구 224개(특례시 제외) + 세종·북한 (`level: "sido"`) | 245 | 3% | 927KB |
+| `src/main/resources/data/map/peninsula.geojson` | 0단계 (한반도) | 남한·북한 두 덩어리 실루엣, 50km² 미만 섬 제거 | 2 | 0.05% | 16KB |
+| `src/main/resources/data/map/sido.geojson` | 1단계 (남한) | 시·도 16개 + 북한 1개 | 17 | 0.3% | 76KB |
+| `src/main/resources/data/map/sigungu.geojson` | 2단계 (도 화면) | 시·군·구 229개 (특례시 외 일반구는 시로 합침) + 배경용 세종·북한 (`level: "sido"`) | 231 | 1% | 451KB |
+| `src/main/resources/data/map/gu.geojson` | 3단계 (특례시) | 특례시(수원·고양·용인·화성·창원)의 일반구 19개 + 배경용 시·군·구 224개(특례시 제외) + 세종·북한 (`level: "sido"`) | 245 | 3% | 927KB |
 | `src/main/resources/data/regions.csv` | — | sido·sigungu·gu의 지역 목록 (매칭·DB용) | 265 | — | 15KB |
 
 - 단순화 비율은 사용자가 단계별로 정했다 (2026-11-22). 0·1단계 값은 "0단계는 아주 대략적인 실루엣, 1단계는 0과 2단계 사이"라는 기준으로 Claude가 고른 값이며, 데모를 보며 조정한다.
@@ -36,10 +36,10 @@
 - 받은 날: 2026-11-22
 - 라이선스: **퍼블릭 도메인**. 출처 표기 의무는 없으나 표기한다: "Made with Natural Earth."
 
-### 3. 지도 그리기 라이브러리 — D3.js
+### 3. 지도 그리기
 
-- 파일: `src/main/webapp/js/lib/d3.min.js` (d3 7.9.0, https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js 에서 받음)
-- 라이선스: ISC (무료·오픈소스)
+- Swing 버전(`java-swing-version`)은 Java2D로 직접 그린다 (외부 그리기 라이브러리 없음). GeoJSON은 Gson(Apache 2.0)으로 읽는다.
+- 웹 버전(`java-web-version`)은 D3.js 7.9.0(ISC)을 썼다.
 
 ## 가공 방법
 
@@ -57,7 +57,7 @@
    - 단계 사이 경계선은 조금씩 어긋난다. 화면은 한 번에 한 단계(같은 비율)의 레이어만 그린다.
    - 지역마다 이름을 적을 안쪽 기준점(`lx`, `ly`, mapshaper `this.innerX/innerY`)을 넣음
 5. **경계선 둥글게 다듬기** (`tools/map/smooth_topojson.py`, 기본 2회): TopoJSON으로 내보내 이웃 지역이 함께 쓰는 경계선(arc)을 Chaikin 방식으로 다듬음. arc 단위로 다듬으므로 이웃 지역 사이에 틈이 생기지 않고, 세 지역 이상이 만나는 점은 움직이지 않음. 정확도보다 둥근 모양을 우선한 사용자 결정
-6. 출력: 좌표 소수 4자리(약 11m), 바깥 고리 시계 방향(d3-geo가 기대하는 방향. RFC 7946 방향이면 d3가 도형을 지구 전체로 그림)
+6. 출력: 좌표 소수 4자리(약 11m), 바깥 고리 시계 방향(웹 버전의 d3-geo가 기대하는 방향. Swing 버전은 짝홀 규칙으로 채워 방향과 상관없음)
 
 ## properties 스키마
 

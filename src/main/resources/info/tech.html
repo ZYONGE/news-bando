@@ -1,0 +1,30 @@
+<html>
+<body>
+<h2>기술 스택</h2>
+<table border="1" cellpadding="6" cellspacing="0">
+  <tr><th align="left">영역</th><th align="left">사용한 것</th><th align="left">라이선스</th></tr>
+  <tr><td>언어</td><td>Java 17</td><td>-</td></tr>
+  <tr><td>화면</td><td>Swing (JFrame, JTabbedPane, JSplitPane, JList …) + Java2D</td><td>JDK 기본</td></tr>
+  <tr><td>화면 테마</td><td>FlatLaf 3.8 (FlatLightLaf)</td><td>Apache 2.0</td></tr>
+  <tr><td>DB</td><td>MySQL 9 (로컬)</td><td>GPLv2</td></tr>
+  <tr><td>DB 연결</td><td>JDBC + MySQL Connector/J 9.6</td><td>GPLv2 + Universal FOSS Exception</td></tr>
+  <tr><td>지도 파일 읽기</td><td>Gson 2.15 (GeoJSON)</td><td>Apache 2.0</td></tr>
+  <tr><td>빌드</td><td>Maven, maven-shade-plugin (실행 JAR 하나)</td><td>Apache 2.0</td></tr>
+  <tr><td>지도 데이터 가공</td><td>mapshaper 0.8.7, Python 스크립트</td><td>MPL 2.0 / 직접 작성</td></tr>
+</table>
+
+<h3>프로그램 구조 (패키지는 기능별)</h3>
+<table border="1" cellpadding="6" cellspacing="0">
+  <tr><th align="left">패키지</th><th align="left">하는 일</th></tr>
+  <tr><td>app</td><td>프로그램 시작, 창, 시작 불러오기(스레드 + 진행 막대)</td></tr>
+  <tr><td>db</td><td>MySQL 연결, 테이블 만들기, 테이블 구조 읽기(ERD)</td></tr>
+  <tr><td>region</td><td>지역 목록 읽기·DB 저장, 지역 이름·경로 찾기</td></tr>
+  <tr><td>map</td><td>GeoJSON 읽기, 지도 그리기, 마우스·키보드 이벤트</td></tr>
+  <tr><td>news</td><td>헤드라인 읽기·DB 저장·조회, 뉴스 패널, 조회 스레드</td></tr>
+  <tr><td>info</td><td>정보 탭, ERD 그림</td></tr>
+</table>
+
+<h3>데이터 흐름</h3>
+<p>headlines.txt · regions.csv (JAR 안) → 프로그램 시작 때 Java 리더로 읽기 → MySQL에 저장 (한 트랜잭션) → 지역을 고르거나 검색할 때마다 MySQL에서 조회 → 화면</p>
+</body>
+</html>

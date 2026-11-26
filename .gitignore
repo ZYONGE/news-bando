@@ -1,6 +1,6 @@
 # ==================================================
-# 뉴스반도 (java-web-version) .gitignore
-# Java + Maven + Tomcat 9
+# 뉴스반도 (java-swing-version) .gitignore
+# Java + Maven + Swing
 # ==================================================
 
 # ---------- Secrets ----------

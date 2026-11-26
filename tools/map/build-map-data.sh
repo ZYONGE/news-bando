@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 지도 데이터(트랙 1) 생성 스크립트
 #   입력: tools/map/source/ 의 admdongkor 행정동 GeoJSON, Natural Earth 국가 경계
-#   출력: src/main/webapp/data/{peninsula,sido,sigungu,gu}.geojson
+#   출력: src/main/resources/data/map/{peninsula,sido,sigungu,gu}.geojson
 #   실행: tools/map/build-map-data.sh   (저장소 루트에서, Node.js 필요)
 #
 # 화면 단계마다 단순화 비율이 다르다. 값을 바꾸려면 환경 변수로 넘긴다.
@@ -24,7 +24,7 @@ GAP_FILL_AREA="${GAP_FILL_AREA:-100km2}"  # 육지 안의 빈칸 중 이보다 �
 MS="npx -y mapshaper@0.8.7"
 SRC=source/HangJeongDong_ver20261001.geojson
 NE=source/ne_10m_admin_0_countries.geojson
-OUT=../../src/main/webapp/data
+OUT=../../src/main/resources/data/map
 TMP=build
 mkdir -p "$OUT" "$TMP"
 

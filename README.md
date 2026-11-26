@@ -1,13 +1,14 @@
-# 뉴스반도 (NewsBando) — Java 웹 버전
+# 뉴스반도 (NewsBando) — Java Swing 버전
 
-지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여주는 웹 서비스 (localhost 전용, Java 과목 기말고사 대체 과제)
+지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여주는 PC용 Swing 프로그램 (로컬 MySQL 사용, Java 과목 기말고사 대체 과제)
 
-> 이 README는 `java-web-version` 브랜치 기준입니다. iOS 앱 버전은 `main` 브랜치에 있습니다.
+> 이 README는 `java-swing-version` 브랜치 기준입니다. 웹 버전(Tomcat + 서블릿 + D3)은 `java-web-version`, iOS 앱 버전은 `main` 브랜치에 있습니다.
 
 ## 목차
 
 - [기술 스택](#기술-스택)
-- [동작 방식](#동작-방식)
+- [기능](#기능)
+- [필수 요구사항 대응표](#필수-요구사항-대응표)
 - [디렉토리 구조](#디렉토리-구조)
 - [How to Run](#how-to-run)
 - [헤드라인 넣기](#헤드라인-넣기)
@@ -21,35 +22,41 @@
 | 영역 | 기술 |
 | --- | --- |
 | 언어 | Java 17 |
-| 빌드 | Maven (WAR) |
-| 서버 | Servlet 4.0 (`javax.servlet`) JSON API |
-| WAS | Apache Tomcat 9 |
-| 화면 | HTML + CSS + JavaScript, D3.js (로컬 파일) |
-| DB | MySQL (로컬) |
-| 지도 데이터 가공 | mapshaper |
+| 화면 | Swing + Java2D, FlatLaf (테마) |
+| DB | MySQL 9 (로컬) + JDBC (MySQL Connector/J) |
+| 지도 파일 읽기 | Gson (GeoJSON) |
+| 빌드 | Maven, 실행 JAR 하나 (maven-shade-plugin) |
+| 지도 데이터 가공 | mapshaper, Python 스크립트 |
 
 결정 사항과 미결정 항목은 [docs/DECISION.md](docs/DECISION.md), 결정 이력은 [docs/DECISION_LOG.md](docs/DECISION_LOG.md), 지도 데이터 출처는 [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md).
 
-## 동작 방식
+## 기능
 
-1. 직접 만든 헤드라인(약 500개, 가상 언론사)을 txt 파일 하나에 지역별 구역으로 적습니다. 서버가 시작될 때 Java 리더가 읽어 둡니다. (MySQL 저장은 DB 개설 후, 지역 분류용 로컬 LLM 스크립트는 예정)
-2. 첫 화면에는 남한 지도가 보이고, 줌 아웃하면 한반도 전체가 보입니다.
-3. 지역을 클릭하거나 휠로 확대하면 시·도 → 시·군·구 → (특례시) 일반구로 들어갑니다.
-4. 더 나뉘지 않는 지역을 누르면 그 지역의 헤드라인 목록이 나옵니다.
-
-> 현재 지도 데이터(트랙 1), 지도 동작 데모(트랙 2), 헤드라인 txt 파일과 뉴스 API(`/api/news?region=코드`)까지 만들어져 있습니다. 헤드라인은 예시 몇 줄뿐이고, DB와 LLM 분류 스크립트는 아직 없습니다.
+1. **시작 불러오기**: 헤드라인 txt와 지역 목록을 읽어 MySQL에 넣고, 지도 데이터 4단계를 읽습니다. 백그라운드 스레드에서 하고 진행 막대로 보여 줍니다. 실패하면 이유와 "다시 시도" 버튼이 나옵니다.
+2. **지도**: 첫 화면은 남한 시·도. 클릭하거나 휠로 확대하면 시·도 → 시·군·구 → (특례시) 일반구로 들어가고, 축소하면 한반도 전체까지 나옵니다.
+3. **뉴스 패널**: 들어간 지역(하위 지역 포함)의 헤드라인을 최신순으로 보여 줍니다. 더 나뉘지 않는 지역을 누르면 그 지역으로 좁힙니다.
+4. **검색·분야 필터**: 지금 범위 안에서 제목 검색, 분야(관광·문화·생활·경제·교통·날씨·교육) 선택.
+5. **정보 탭**: 데이터 출처, 기술 스택, 사용한 API·라이브러리 설명, 실행 중인 DB에서 읽어 그린 ERD.
 
 ### 지도 조작
 
 | 동작 | 결과 |
 | --- | --- |
-| 휠 / 두 손가락 스크롤 아래로 | 확대 → 멈추면 마우스 아래 지역(시·군·구, 구)으로 들어가 가운데에 맞춤 |
+| 휠 / 두 손가락 스크롤 아래로 | 확대 → 멈추면 마우스 아래 지역으로 들어가 가운데에 맞춤 |
 | 휠 / 두 손가락 스크롤 위로 | 축소 → 멈추면 위 단계로, 끝까지 줄이면 한반도 전체(0단계) |
-| 핀치 (트랙패드) | 벌리면 확대, 오므리면 축소 (멈춘 뒤는 휠과 같음) |
 | 드래그 | 이동 → 놓으면 화면 가운데 지역에 맞춤 (옆 지역으로 옮겼으면 그 지역으로) |
-| 클릭 | 하위 지역이 있으면 그 지역으로 확대, 없으면 오른쪽 패널에 지역 표시 |
+| 클릭 | 하위 지역이 있으면 그 지역으로 확대, 없으면 그 지역 뉴스로 좁힘 |
 | 뒤로 버튼 / Esc | 한 단계 위로 |
 | Tab · Enter · 스페이스 | 키보드로 지역 고르기 · 들어가기 (마우스 클릭과 같음) |
+
+## 필수 요구사항 대응표
+
+| 요구사항 | 클래스 · 메서드 |
+| --- | --- |
+| Swing GUI | `app.MainFrame` (JFrame, JTabbedPane, JSplitPane), `map.MapPanel`, `news.NewsPanel`, `info.InfoPanel`, `app.LoadingPanel` |
+| 이벤트 처리 | `MapPanel.MouseHandler` (`mousePressed`·`mouseDragged`·`mouseReleased`·`mouseMoved`·`mouseWheelMoved`), `MapPanel.onKey`, `MapPanel.FocusHandler`, `MainFrame.showMain` (PropertyChangeListener), `MainFrame.bindEscape` (키 바인딩), `NewsPanel.createHeader` (DocumentListener·ActionListener) |
+| 스레드 | `app.StartupWorker` (SwingWorker: `doInBackground`·`process`·`done`, 진행률 `setProgress`), `news.NewsSearchWorker` (SwingWorker), `NewsPanel.reload` (늦게 끝난 조회 버리기), `MapPanel.animateTo`·`settleTimer` (javax.swing.Timer) |
+| DB 연동 | `db.Database` (`fromSecretFile`·`open`·`createSchema`), `news.NewsDao` (`find`: WITH RECURSIVE·PreparedStatement, `findCategories`, `replaceAll`: 배치), `region.RegionDao.upsertAll`, `StartupWorker.saveAll` (트랜잭션), `db.SchemaReader.read` (DatabaseMetaData) |
 
 ## 디렉토리 구조
 
@@ -59,30 +66,25 @@ Java 파일은 **기능별**, 그 밖의 파일은 **종류별**로 나눕니다
 news-bando/
 ├── pom.xml
 ├── src/main/
-│   ├── java/com/newsbando/news/     # 헤드라인 리더, /api/news 서블릿
-│   ├── resources/data/
-│   │   ├── regions.csv              # 지역 목록 (매칭·DB용)
-│   │   └── news/headlines.txt       # 헤드라인 (지역별 구역)
-│   └── webapp/
-│       ├── index.html               # 지도 화면
-│       ├── css/map.css              # 지도 스타일 (색·선은 CSS 변수)
-│       ├── js/map.js                # 지도 그리기, 휠·트랙패드·클릭 처리
-│       ├── js/lib/d3.min.js         # D3 7.9.0 (로컬)
-│       └── data/                    # 지도 GeoJSON (peninsula, sido, sigungu, gu)
-├── tools/map/
-│   ├── build-map-data.sh            # 지도 GeoJSON 생성 (mapshaper)
-│   ├── smooth_topojson.py           # 경계선을 둥글게 다듬기
-│   ├── make_regions_csv.py          # regions.csv 생성
-│   └── source/                      # 원본 데이터 (git 제외)
-├── tools/news/                      # 헤드라인 지역 분류 스크립트 (예정, 규칙은 README.md)
-├── docs/
-│   ├── DECISION.md                  # 현재 결정 사항 · 미결정 항목
-│   ├── DECISION_LOG.md              # 결정 이력
-│   └── DATA_SOURCE.md               # 지도 데이터 출처 · 가공 방법
-├── CLAUDE.md                        # 개발 규칙과 프로젝트 설명
-├── README.md
-├── LICENSE
-└── .gitignore
+│   ├── java/com/newsbando/
+│   │   ├── app/      # 시작점, 창, 시작 불러오기(스레드), 리소스 읽기
+│   │   ├── db/       # MySQL 연결, 스키마, 테이블 구조 읽기(ERD)
+│   │   ├── region/   # 지역 목록 읽기·DB 저장·이름 찾기
+│   │   ├── map/      # GeoJSON 읽기, 지도 그리기·이벤트, 이름 겹침 처리
+│   │   ├── news/     # 헤드라인 읽기·DB 조회, 뉴스 패널, 조회 스레드
+│   │   └── info/     # 정보 탭, ERD 그림
+│   └── resources/
+│       ├── data/regions.csv              # 지역 목록
+│       ├── data/news/headlines.txt       # 헤드라인 (지역별 구역)
+│       ├── data/map/*.geojson            # 지도 4단계 (peninsula, sido, sigungu, gu)
+│       ├── db/schema.sql                 # 테이블 정의
+│       ├── info/*.html                   # 정보 탭 글
+│       └── secret.properties.example     # DB 접속 정보 예시 (secret.properties는 git 제외)
+├── tools/map/                            # 지도 GeoJSON·regions.csv 생성 스크립트
+├── tools/news/                           # 헤드라인 지역 분류 스크립트 (예정)
+├── docs/                                 # 결정 문서, 데이터 출처, 헤드라인 원본
+├── CLAUDE.md
+└── README.md
 ```
 
 ## How to Run
@@ -91,26 +93,33 @@ news-bando/
 
 | 도구 | 버전 | 비고 |
 | --- | --- | --- |
-| JDK | 17 | |
+| JDK | 17 이상 | |
 | Maven | 3.9 이상 | macOS: `brew install maven` |
-| Tomcat | 9.0.x | [tomcat.apache.org](https://tomcat.apache.org/download-90.cgi)에서 받아 압축을 풉니다. Tomcat 10 이상은 `jakarta` 패키지를 써서 동작하지 않습니다 |
-| MySQL | 9 | macOS: `brew install mysql`. DB 기능을 만들 때 필요 |
+| MySQL | 8 이상 (9 권장) | macOS: `brew install mysql` → `brew services start mysql` |
 | Node.js | 24 이상 | 지도 데이터를 다시 만들 때만 필요 |
 
-### 빌드와 실행
+### 1. MySQL 사용자 만들기 (처음 한 번)
 
-`CATALINA_HOME`은 Tomcat 9의 압축을 푼 폴더입니다.
+MySQL 관리자 계정으로 접속해 이 프로그램이 쓸 사용자를 만듭니다. `newsbando` DB는 프로그램이 처음 연결할 때 만듭니다.
 
-```bash
-mvn package                                         # target/newsbando.war 생성
-cp target/newsbando.war "$CATALINA_HOME/webapps/"   # Tomcat 9에 배포
-"$CATALINA_HOME/bin/catalina.sh" run                # Tomcat 9 실행
+```sql
+CREATE USER 'newsbando'@'localhost' IDENTIFIED BY '원하는_비밀번호';
+GRANT ALL PRIVILEGES ON newsbando.* TO 'newsbando'@'localhost';
 ```
 
-브라우저에서 http://localhost:8080/newsbando/ 를 엽니다.
+### 2. 접속 정보 적기
 
-- 8080 포트가 사용 중이면 `server.xml`의 `<Connector port="8080"`을 비어 있는 다른 포트로 바꾸고, 그 포트로 접속합니다.
-- 비밀 값(DB 비밀번호 등)은 `src/main/resources/secret.properties`에 둡니다. 이 파일은 `.gitignore` 대상입니다.
+`src/main/resources/secret.properties.example`을 같은 폴더에 `secret.properties`로 복사하고 `db.password`를 채웁니다. 이 파일은 `.gitignore` 대상이며, 빌드할 때 JAR 안에 들어갑니다.
+
+### 3. 빌드와 실행
+
+```bash
+mvn clean package
+java -jar target/newsbando.jar
+```
+
+- 시작할 때마다 `headlines.txt`와 `regions.csv`를 MySQL에 다시 넣습니다 (헤드라인은 비우고 다시 넣음).
+- MySQL이 꺼져 있거나 접속 정보가 틀리면 불러오기 화면에 이유가 나옵니다. 고친 뒤 "다시 시도"를 누릅니다 (`secret.properties`를 고쳤으면 다시 빌드).
 
 ## 헤드라인 넣기
 
@@ -123,15 +132,15 @@ cp target/newsbando.war "$CATALINA_HOME/webapps/"   # Tomcat 9에 배포
 
 - 한 줄은 `날짜 | 언론사 | 분야 | 제목`이고, 날짜는 `YYYY-MM-DD`입니다.
 - 지역을 정하지 않은 헤드라인은 `[미분류]` 구역에 적습니다. 화면에는 나오지 않고, 나중에 로컬 LLM 스크립트(`tools/news/`)가 지역 구역으로 옮깁니다.
-- 잘못된 줄은 건너뛰고 Tomcat 로그(`logs/localhost.<날짜>.log`)에 줄 번호가 남습니다.
-- 파일을 고친 뒤에는 다시 빌드·배포해야 화면에 반영됩니다.
+- 잘못된 줄은 건너뛰고 콘솔(표준 오류)에 줄 번호가 남습니다.
+- 파일을 고친 뒤에는 다시 빌드해 실행하면 반영됩니다.
 
 ## 지도 데이터 다시 만들기
 
 원본 파일 두 개를 `tools/map/source/`에 받은 뒤 실행합니다. 받는 주소는 [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md)에 있습니다.
 
 ```bash
-tools/map/build-map-data.sh                  # src/main/webapp/data/*.geojson
+tools/map/build-map-data.sh                  # src/main/resources/data/map/*.geojson
 python3 -I tools/map/make_regions_csv.py     # src/main/resources/data/regions.csv
 ```
 
@@ -152,9 +161,9 @@ L0_SIMPLIFY=0.03% L1_SIMPLIFY=0.5% tools/map/build-map-data.sh
 
 ## 데이터 출처와 원칙
 
-- 행정구역 경계: 통계청 SGIS 행정동 경계(공공누리 제1유형)를 가공한 [vuski/admdongkor](https://github.com/vuski/admdongkor) (CC BY 4.0). 화면 하단과 보고서에 출처를 표기합니다.
+- 행정구역 경계: 통계청 SGIS 행정동 경계(공공누리 제1유형)를 가공한 [vuski/admdongkor](https://github.com/vuski/admdongkor) (CC BY 4.0). 화면 하단·정보 탭과 보고서에 출처를 표기합니다.
 - 북한 경계: [Natural Earth](https://www.naturalearthdata.com) (퍼블릭 도메인)
-- 뉴스 헤드라인은 직접 만든 **샘플 데이터**이며 언론사 이름은 가상입니다.
+- 뉴스 헤드라인은 **샘플 데이터**입니다. 언론사에 "(가상)"이 붙은 것은 지어낸 문장이고, 나머지 85건은 실제 기사 제목으로 화면에 언론사·게재일을 출처로 표시합니다 (기사 링크는 화면에 넣지 않음).
 - 외부 API와 크롤링을 쓰지 않습니다. 유료·저작권 문제가 있는 서비스를 쓰지 않습니다.
 - 특정 정치색을 드러내지 않습니다.
 

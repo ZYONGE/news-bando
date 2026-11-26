@@ -8,7 +8,7 @@ from collections import defaultdict
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-DATA = ROOT / "src/main/webapp/data"
+DATA = ROOT / "src/main/resources/data/map"
 OUT = ROOT / "src/main/resources/data/regions.csv"
 
 # 헤드라인에서 자주 쓰는 시·도 약칭 (시·도 코드 → 약칭)
