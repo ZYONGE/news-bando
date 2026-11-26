@@ -41,8 +41,9 @@ public final class HeadlineReader {
     public static List<Headline> read(BufferedReader reader, Set<String> regionCodes, List<String> warnings)
             throws IOException {
         List<Headline> headlines = new ArrayList<>();
-        String region = null;    // 지금 구역의 지역 코드, 구역 밖이면 null
-        boolean skip = false;    // [미분류] 또는 잘못된 구역이면 그 안의 줄을 건너뜀
+        String region = null;          // 지금 구역의 지역 코드, 구역 밖이면 null
+        boolean unclassified = false;  // [미분류] 구역이면 그 안의 줄을 조용히 건너뜀
+        boolean unknownRegion = false; // 없는 지역 코드 구역이면 그 안의 줄을 경고와 함께 건너뜀
         int lineNo = 0;
         String line;
         while ((line = reader.readLine()) != null) {
@@ -56,14 +57,18 @@ public final class HeadlineReader {
             }
             if (line.startsWith("[") && line.endsWith("]")) {
                 region = sectionCode(line);
-                boolean unknownRegion = !region.equals(UNCLASSIFIED) && !regionCodes.contains(region);
-                skip = region.equals(UNCLASSIFIED) || unknownRegion;
+                unclassified = region.equals(UNCLASSIFIED);
+                unknownRegion = !unclassified && !regionCodes.contains(region);
                 if (unknownRegion) {
                     warnings.add(lineNo + "번째 줄: 없는 지역 코드 \"" + region + "\" (이 구역을 건너뜀)");
                 }
                 continue;
             }
-            if (skip) {
+            if (unclassified) {
+                continue;
+            }
+            if (unknownRegion) {
+                warnings.add(lineNo + "번째 줄: 없는 지역 코드 \"" + region + "\" 구역 안의 줄");
                 continue;
             }
             if (region == null) {
