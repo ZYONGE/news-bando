@@ -6,6 +6,12 @@
       "runtimeExecutable": "bash",
       "runtimeArgs": ["-c", "mvn -q -B clean package && rm -rf /opt/homebrew/opt/tomcat@9/libexec/webapps/newsbando && cp target/newsbando.war /opt/homebrew/opt/tomcat@9/libexec/webapps/ && exec /opt/homebrew/opt/tomcat@9/libexec/bin/catalina.sh run"],
       "port": 8080
+    },
+    {
+      "name": "tomcat-8091",
+      "runtimeExecutable": "bash",
+      "runtimeArgs": ["-c", "export JAVA_HOME=/opt/homebrew/opt/openjdk@17 CATALINA_BASE=/private/tmp/claude-501/-Users-jiyongkim-Developer-personal------java-web/6fe6db3f-1f4b-4f4e-a024-087ad36e6426/scratchpad/tomcat-base && mvn -q -B clean package && rm -rf \"$CATALINA_BASE/webapps/newsbando\" && cp target/newsbando.war \"$CATALINA_BASE/webapps/\" && exec /Users/jiyongkim/Developer/Server/apache-tomcat-9.0.117/bin/catalina.sh run"],
+      "port": 8091
     }
   ]
 }
