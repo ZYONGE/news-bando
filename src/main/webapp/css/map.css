@@ -7,7 +7,7 @@
     --region-selected: #d9822b;
     --context-fill: #f3f0e7;
     --context-stroke: #c9c1ad;
-    --label: #a59e92;
+    --label: #5e564a;                /* 지역 색 위에서 명암비 4.5:1 이상 */
     --label-size: 12px;
     --sea: #f7f9fb;
     --text: #2b2620;
@@ -66,6 +66,9 @@ body {
     color: var(--muted);
 }
 
+#breadcrumb ol { display: inline; margin: 0; padding: 0; list-style: none; }
+#breadcrumb li { display: inline; }
+
 #level-badge {
     margin-left: auto;
     font-size: 12px;
@@ -110,9 +113,14 @@ body {
     stroke: var(--context-stroke);
 }
 
-/* 지역 이름: 연한 회색, 확대해도 크기 그대로 (js/map.js가 위치만 옮김) */
+/* 지역 이름: 확대해도 크기 그대로 (js/map.js가 위치만 옮김).
+   흰 테두리를 둘러 강조·선택 색 위에서도 읽히게 한다. */
 #map .labels text {
     fill: var(--label);
+    paint-order: stroke;
+    stroke: #fff;
+    stroke-width: 3px;
+    stroke-linejoin: round;
     font-size: var(--label-size);
     text-anchor: middle;
     dominant-baseline: central;

@@ -19,6 +19,8 @@
     const NO_CHILD_SIDO = ["36", "99"];  // 세종, 북한: 하위 지역 없음
     const LEVEL_NAMES = ["한반도", "시·도", "시·군·구", "구"];
     const LEVEL_LAYERS = ["nation", "sido", "sigungu", "gu"];
+    const LABEL_GAP = 4;                 // 이름 글씨 사이 최소 가로 간격
+    const LABEL_MAX_SHIFT = 6;           // 겹친 글씨를 위·아래로 옮겨 볼 최대 칸 수 (한 칸 = 반 줄)
     // 화면 맞추기 애니메이션 시간. 움직임 줄이기 설정을 켠 사용자에게는 바로 바꾼다.
     const DURATION = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 600;
 
@@ -26,10 +28,10 @@
     const svgNode = svg.node();
     const root = svg.append("g");
     const layers = {
-        nation: root.append("g"),
-        sido: root.append("g"),
-        sigungu: root.append("g"),
-        gu: root.append("g")
+        nation: root.append("g").attr("class", "layer"),
+        sido: root.append("g").attr("class", "layer"),
+        sigungu: root.append("g").attr("class", "layer"),
+        gu: root.append("g").attr("class", "layer")
     };
     // 상위 지역 굵은 테두리: 하위 지역들을 굵게 그리고, 하위 지역 안쪽은 마스크(cut)로 가려 바깥 경계만 남긴다.
     // 마스크 크기는 fitMask()가 화면에 보이는 영역에 맞춘다.
@@ -55,6 +57,7 @@
     let startTransform = null;       // 사용자 동작이 시작될 때의 확대·이동 값
     let gestureStartK = null;        // Safari 핀치 시작 배율
     let selectedKey = null;          // 뉴스 패널에 띄운 지역 (level + code)
+    let focusedFeature = null;       // 키보드 초점이 있는 지역 (툴팁을 따라 옮김)
     let width = 0;
     let height = 0;
 
@@ -77,6 +80,8 @@
                 .join("path")
                 .on("mousemove", showTooltip)
                 .on("mouseleave", hideTooltip)
+                .on("focus", onRegionFocus)
+                .on("blur", onRegionBlur)
                 .on("click", onRegionClick)
                 .attr("role", "button")
                 .attr("aria-label", function (d) { return d.properties.name; })
@@ -190,6 +195,7 @@
         root.attr("transform", event.transform);
         fitMask(event.transform);
         placeLabels(event.transform);
+        if (focusedFeature) placeTooltip(event.transform.apply(focusedFeature.labelPoint), focusedFeature.properties.name);
         if (event.sourceEvent && event.sourceEvent.type === "wheel") {
             lastPointer = d3.pointer(event.sourceEvent, svgNode);
         }
@@ -392,7 +398,12 @@
         labelLayer.selectAll("text")
             .data(labelData, function (d) { return d.properties.level + d.properties.code; })
             .join("text")
-            .text(function (d) { return shortName(d.properties.name); });
+            .text(function (d) { return shortName(d.properties.name); })
+            .each(function (d) {
+                const box = this.getBBox();   // 겹침 판단에 쓰는 글씨 크기 (글꼴마다 다름)
+                d.labelWidth = box.width;
+                d.labelHeight = box.height;
+            });
         // 0단계는 한반도 전체(대한민국 + 북한), 1단계부터는 북한을 뺀 지금 단계의 지역들을 굵은 선으로 감싼다.
         drawOutline(level === 0 ? labelData : labelData.filter(function (d) { return d.properties.code !== "99"; }));
 
@@ -400,7 +411,13 @@
         if (level >= 1) names.push("대한민국");
         if (view.sido) names.push(view.sido.properties.name);
         if (view.city) names.push(view.city.properties.name);
-        d3.select("#breadcrumb").text(names.join(" › "));
+        const crumbs = d3.select("#breadcrumb").html("").append("ol");
+        names.forEach(function (name, i) {
+            const li = crumbs.append("li");
+            if (i > 0) li.append("span").attr("aria-hidden", "true").text(" › ");
+            li.append("span").text(name);
+            if (i === names.length - 1) li.attr("aria-current", "location");
+        });
         d3.select("#back").property("disabled", level === 0);
         hideTooltip();
     }
@@ -418,12 +435,71 @@
 
     /**
      * 지역 이름 글씨를 지금 확대·이동에 맞는 화면 위치로 옮긴다. 글씨 크기는 확대해도 그대로다.
+     * 작은 지역이 붙어 있어 글씨가 겹치면(예: 서울·인천) 가까운 빈자리로 옮긴다.
      * @param {d3.ZoomTransform} t 현재 확대·이동 값
      */
     function placeLabels(t) {
-        labelLayer.selectAll("text")
-            .attr("x", function (d) { return t.applyX(d.labelPoint[0]); })
-            .attr("y", function (d) { return t.applyY(d.labelPoint[1]); });
+        const texts = labelLayer.selectAll("text");
+        const boxes = texts.data().map(function (d) {
+            return { x: t.applyX(d.labelPoint[0]), y: t.applyY(d.labelPoint[1]), w: d.labelWidth || 0, h: d.labelHeight || 0 };
+        });
+        spreadLabels(boxes);
+        texts.attr("x", function (d, i) { return boxes[i].x; })
+            .attr("y", function (d, i) { return boxes[i].y; })
+            .attr("visibility", function (d, i) { return boxes[i].hidden ? "hidden" : null; });
+    }
+
+    /**
+     * 이름 글씨가 서로 겹치지 않게 놓는다. 앞에서부터 차례로, 이미 놓은 글씨와 겹치면
+     * 원래 자리에서 가까운 빈자리(위·아래 반 줄씩, 옆으로 반 글자씩)를 찾아 옮긴다.
+     * 가까이에 빈자리가 없으면 그 글씨는 숨긴다 (이름은 툴팁·화면 읽기로 알 수 있다).
+     * 겹치지 않는 글씨는 움직이지 않는다.
+     * @param {{x: number, y: number, w: number, h: number, hidden: boolean}[]} boxes 글씨 가운데 좌표와 크기 (x · y · hidden을 고친다)
+     */
+    function spreadLabels(boxes) {
+        const placed = [];
+        boxes.forEach(function (box) {
+            const x0 = box.x;
+            const y0 = box.y;
+            const free = labelOffsets(box.w, box.h).some(function (o) {
+                box.x = x0 + o[0];
+                box.y = y0 + o[1];
+                return !placed.some(function (p) { return labelsOverlap(box, p); });
+            });
+            box.hidden = !free;
+            if (free) {
+                placed.push(box);
+            } else {
+                box.x = x0;
+                box.y = y0;
+            }
+        });
+    }
+
+    /**
+     * 겹친 글씨를 옮겨 볼 자리(원래 자리에서의 [dx, dy])를 가까운 순서로 돌려준다.
+     * @param {number} w 글씨 너비
+     * @param {number} h 글씨 높이
+     * @returns {number[][]} [dx, dy] 목록, 첫 항목은 [0, 0]
+     */
+    function labelOffsets(w, h) {
+        const offsets = [];
+        for (let i = -LABEL_MAX_SHIFT; i <= LABEL_MAX_SHIFT; i++) {
+            for (let j = -2; j <= 2; j++) {
+                offsets.push([j * (w / 2 + LABEL_GAP), i * h / 2]);
+            }
+        }
+        return offsets.sort(function (a, b) { return Math.hypot(a[0], a[1]) - Math.hypot(b[0], b[1]); });
+    }
+
+    /**
+     * 두 이름 글씨 상자가 겹치는지 알려 준다.
+     * @param {{x: number, y: number, w: number, h: number}} a 글씨 상자
+     * @param {{x: number, y: number, w: number, h: number}} b 글씨 상자
+     * @returns {boolean} 겹치면 true
+     */
+    function labelsOverlap(a, b) {
+        return Math.abs(a.x - b.x) < (a.w + b.w) / 2 + LABEL_GAP && Math.abs(a.y - b.y) < (a.h + b.h) / 2;
     }
 
     /**
@@ -461,9 +537,11 @@
         const p = feature.properties;
         const isContext = this.classList.contains("context");
         if (isContext && p.level === "sigungu") {
-            goTo({ level: 2, sido: findSido(p.parentCode), city: null });
+            const sido = findSido(p.parentCode);
+            if (sido) goTo({ level: 2, sido: sido, city: null });
         } else if (isContext && p.level === "gu") {
-            goTo(cityView(findSigungu(p.parentCode)));
+            const city = findSigungu(p.parentCode);
+            if (city && findSido(city.properties.parentCode)) goTo(cityView(city));
         } else if (!hasChildren(feature)) {
             selectRegion(feature);
             goTo(view);   // 움직이는 도중에 클릭했으면 지금 단계 화면으로 다시 맞춘다
@@ -532,7 +610,7 @@
         const p = feature.properties;
         const key = p.level + p.code;
         selectedKey = key;
-        root.selectAll("path").classed("selected", function (d) { return d.properties.code === p.code && d.properties.level === p.level; });
+        root.selectAll("g.layer > path").classed("selected", function (d) { return d.properties.code === p.code && d.properties.level === p.level; });
         d3.select("#panel-title").text(p.name);
         d3.select("#panel-path").text(regionPath(feature).join(" › ") + " · 코드 " + p.code);
         showPanelMessage("헤드라인을 불러오는 중…");
@@ -578,7 +656,8 @@
     function regionPath(feature) {
         const p = feature.properties;
         if (p.level === "gu") {
-            return [findSigungu(p.parentCode).properties.parentName, p.parentName, p.name];
+            const city = findSigungu(p.parentCode);
+            return city ? [city.properties.parentName, p.parentName, p.name] : [p.parentName, p.name];
         }
         return p.parentName ? [p.parentName, p.name] : [p.name];
     }
@@ -589,11 +668,37 @@
      * @param {Object} feature 마우스 아래 지역의 GeoJSON Feature
      */
     function showTooltip(event, feature) {
-        const point = d3.pointer(event, svgNode.parentNode);
+        placeTooltip(d3.pointer(event, svgNode.parentNode), feature.properties.name);
+    }
+
+    /**
+     * 툴팁을 지도 위 한 점 옆에 띄운다.
+     * @param {number[]} point 지도 영역 안의 화면 좌표 [x, y]
+     * @param {string} name 보여 줄 지역 이름
+     */
+    function placeTooltip(point, name) {
         tooltip.property("hidden", false)
             .style("left", (point[0] + 12) + "px")
             .style("top", (point[1] + 12) + "px")
-            .text(feature.properties.name);
+            .text(name);
+    }
+
+    /**
+     * 키보드로 지역에 초점이 오면 그 지역 이름 위치에 툴팁을 띄운다. 지도가 움직이면 onZoom이 따라 옮긴다.
+     * @param {FocusEvent} event 초점 이벤트
+     * @param {Object} feature 초점이 온 지역의 GeoJSON Feature
+     */
+    function onRegionFocus(event, feature) {
+        focusedFeature = feature;
+        placeTooltip(d3.zoomTransform(svgNode).apply(feature.labelPoint), feature.properties.name);
+    }
+
+    /**
+     * 지역에서 초점이 빠지면 툴팁을 숨긴다.
+     */
+    function onRegionBlur() {
+        focusedFeature = null;
+        hideTooltip();
     }
 
     /**
