@@ -30,9 +30,9 @@
         gu: root.append("g")
     };
     // 상위 지역 굵은 테두리: 하위 지역들을 굵게 그리고, 하위 지역 안쪽은 마스크(cut)로 가려 바깥 경계만 남긴다.
-    const outlineMask = root.append("mask").attr("id", "outline-mask").attr("maskUnits", "userSpaceOnUse")
-        .attr("x", -1e5).attr("y", -1e5).attr("width", 2e5).attr("height", 2e5);
-    outlineMask.append("rect").attr("x", -1e5).attr("y", -1e5).attr("width", 2e5).attr("height", 2e5).attr("fill", "#fff");
+    // 마스크 크기는 fitMask()가 화면에 보이는 영역에 맞춘다.
+    const outlineMask = root.append("mask").attr("id", "outline-mask").attr("maskUnits", "userSpaceOnUse");
+    const outlineMaskRect = outlineMask.append("rect").attr("fill", "#fff");
     const outlineCut = outlineMask.append("g").attr("class", "cut");
     const outline = root.append("g").attr("class", "outline").attr("mask", "url(#outline-mask)");
     const labelLayer = svg.append("g").attr("class", "labels");
@@ -180,11 +180,27 @@
      */
     function onZoom(event) {
         root.attr("transform", event.transform);
+        fitMask(event.transform);
         placeLabels(event.transform);
         if (event.sourceEvent && event.sourceEvent.type === "wheel") {
             lastPointer = d3.pointer(event.sourceEvent, svgNode);
         }
         d3.select("#level-badge").text(view.level + "단계 · " + LEVEL_NAMES[view.level] + " · 배율 " + event.transform.k.toFixed(2));
+    }
+
+    /**
+     * 굵은 테두리 마스크를 지금 화면에 보이는 영역(조금 여유를 둠)에 맞춘다.
+     * 마스크가 화면보다 훨씬 크면 브라우저가 낮은 해상도로 그려, 테두리가 군데군데 가늘어지거나 지워진다.
+     * @param {d3.ZoomTransform} t 현재 확대·이동 값
+     */
+    function fitMask(t) {
+        const p0 = t.invert([0, 0]);
+        const p1 = t.invert([width, height]);
+        const pad = (p1[0] - p0[0]) * 0.1;
+        [outlineMask, outlineMaskRect].forEach(function (el) {
+            el.attr("x", p0[0] - pad).attr("y", p0[1] - pad)
+                .attr("width", p1[0] - p0[0] + pad * 2).attr("height", p1[1] - p0[1] + pad * 2);
+        });
     }
 
     /**
@@ -339,7 +355,8 @@
             .data(labelData, function (d) { return d.properties.level + d.properties.code; })
             .join("text")
             .text(function (d) { return shortName(d.properties.name); });
-        drawOutline(level === 0 ? [] : labelData.filter(function (d) { return d.properties.code !== "99"; }));
+        // 0단계는 한반도 전체(대한민국 + 북한), 1단계부터는 북한을 뺀 지금 단계의 지역들을 굵은 선으로 감싼다.
+        drawOutline(level === 0 ? labelData : labelData.filter(function (d) { return d.properties.code !== "99"; }));
 
         const names = ["한반도"];
         if (level >= 1) names.push("대한민국");
@@ -351,7 +368,7 @@
     }
 
     /**
-     * 지금 단계에 보이는 지역들을 감싼 상위 지역(시·도, 특례시, 대한민국)의 바깥 경계만 굵게 그린다.
+     * 지금 단계에 보이는 지역들을 감싼 상위 지역(한반도, 대한민국, 시·도, 특례시)의 바깥 경계만 굵게 그린다.
      * 하위 지역 사이의 경계는 마스크로 가려 보이지 않는다.
      * @param {Object[]} features 같은 상위 지역에 속한 하위 지역 Feature 목록 (없으면 테두리를 지운다)
      */
