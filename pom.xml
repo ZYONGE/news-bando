@@ -12,6 +12,9 @@
     <properties>
         <maven.compiler.release>17</maven.compiler.release>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        <!-- WAR 안 파일 날짜를 빌드 시각으로 찍는다. 기본값(1980-02-01)이면 Tomcat의
+             Last-Modified·ETag가 빌드마다 같아져 브라우저가 예전 파일을 계속 쓴다. -->
+        <project.build.outputTimestamp>${maven.build.timestamp}</project.build.outputTimestamp>
     </properties>
 
     <dependencies>

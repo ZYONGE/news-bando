@@ -150,6 +150,7 @@
 
 - 기본 8080. 이미 쓰이고 있으면 비어 있는 다른 포트로 띄우고, 사용자에게 주소(`http://localhost:<포트>/newsbando/`)를 알려 준다
 - 공용 Tomcat 설정(`conf/server.xml`)은 고치지 않고, 이 프로젝트용 `CATALINA_BASE`를 따로 만들어 포트를 정한다
+- 브라우저 캐시: 모든 응답에 `Cache-Control: max-age=0`을 붙여(`web.xml`의 Tomcat 내장 `ExpiresFilter`) 브라우저가 매번 서버에 바뀌었는지 묻게 한다. WAR 안 파일 날짜는 빌드 시각으로 찍는다(`pom.xml`의 `project.build.outputTimestamp`)
 
 ## 9. 저장소 공개
 
