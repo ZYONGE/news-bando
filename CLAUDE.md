@@ -8,7 +8,10 @@
 
 **뉴스반도 (NewsBando) — Java Swing 버전** — 지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여주는 PC용 Swing 프로그램. Java 과목 기말고사 대체 과제용 학습 프로젝트.
 
-- 과제 요건: **Swing GUI + 이벤트 처리로 만든 PC 프로그램, 스레드 사용, DB 연동**. 평가: 기능 완성도, UI/UX, 코드 품질, 결과보고서, 3분 시연 영상, 스레드, DB (D-019)
+- 과제 요건: **Swing GUI + 이벤트 처리로 만든 PC 프로그램, 스레드 사용, DB 연동**. 평가: 기능 완성도, UI/UX, 코드 품질, 결과보고서, 3분 시연 영상, 스레드, DB (D-019). 언어(Java)와 꼭 넣을 기능은 **채점기준표로 정해져 있다**. 과제 공지·제출물·결과보고서 요령은 `docs/DECISION.md` 0절 (D-022)
+- **완전 독립 프로그램** (D-022): 서버(웹·DB·외부 API) 개입 없이 그 컴퓨터 안에서만 구동한다. Windows와 macOS는 배포 방식만 다르고 프로그램은 같다
+- **JDBC 필수** (D-022, 채점기준표): DB 연동은 반드시 JDBC로 한다 (ORM 등으로 바꾸지 않음)
+- **가볍고 빠르게** (D-022): 시작 시간·메모리·배포판 크기를 작게 유지한다
 
 - **이 컴퓨터 안에서만** 동작: Swing 프로그램(실행 JAR) + 내장 DB H2(파일 DB, `~/.newsbando/`). DB 서버 설치·접속 정보 없음 (D-021)
 - Java 17, Maven(실행 JAR, maven-shade-plugin), JDBC(H2), Gson, FlatLaf. 배포판은 jpackage(`tools/dist/`)
@@ -58,6 +61,7 @@
 - Swing 화면은 화면 스레드(EDT)에서만 고친다. DB·파일 같은 오래 걸리는 일은 `SwingWorker`로 백그라운드에서 한다.
 - DB 연결은 조회마다 새로 연다 (스레드끼리 `Connection`을 같이 쓰지 않음). SQL 값은 `PreparedStatement`로 넘긴다.
 - 외부 API를 부르지 않는다. 라이브러리는 무료·오픈소스만 쓰고 Maven으로 받아 실행 JAR에 묶는다.
+- 서버가 필요한 구성, JDBC를 감추는 라이브러리, 무거운 라이브러리를 넣지 않는다. OS별로 다르게 동작하는 코드를 넣지 않는다 (OS 차이는 `tools/dist/` 배포 스크립트에만). 기능을 더할 때 시작 시간·메모리·배포판 크기에 주는 영향을 함께 본다 (D-022)
 - 지역 코드(`code`)는 GeoJSON, `regions.csv`, DB, API에서 모두 같은 값을 쓴다.
 - 비밀 값이 생기면 `src/main/resources/secret.properties`에만 둔다 (`.gitignore` 대상). 절대 커밋하지 않는다. (지금은 내장 DB라 DB 비밀번호가 없다)
 - 변경 후 빌드(`mvn clean package`)해서 확인한다.
