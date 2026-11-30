@@ -14,7 +14,7 @@
 - **가볍고 빠르게** (D-022): 시작 시간·메모리·배포판 크기를 작게 유지한다
 
 - **이 컴퓨터 안에서만** 동작: Swing 프로그램(실행 JAR) + 내장 DB H2(파일 DB, `~/.newsbando/`). DB 서버 설치·접속 정보 없음 (D-021)
-- Java 17, Maven(실행 JAR, maven-shade-plugin), JDBC(H2), Gson, FlatLaf. 배포판은 jpackage(`tools/dist/`)
+- Java 25 LTS, Maven(실행 JAR, maven-shade-plugin), JDBC(H2), Gson, FlatLaf. 배포판은 jpackage(`tools/dist/`)
 - 화면: Swing + Java2D로 GeoJSON 지도를 그림 (메르카토르 투영, `AffineTransform`으로 확대·이동)
 - 스레드: `StartupWorker`(시작 불러오기 + 진행 막대), `NewsSearchWorker`(뉴스 조회·검색), 둘 다 `SwingWorker`
 - **외부 API 사용 안 함** (외부 뉴스 API, 외부 LLM API 모두)
@@ -100,8 +100,8 @@ python3 -I tools/map/make_regions_csv.py            # regions.csv 다시 만들�
 
 ## 로컬 환경 메모
 
-- **JDK**: 이 Mac의 기본 `java`는 17(Temurin)이라 따로 설정할 필요가 없다. Homebrew로 openjdk@21, openjdk 27(Maven 의존성)도 설치되어 있다.
-- **Maven 3.10.2**: Homebrew로 설치함 (2026-11-24). Maven이 JDK 27로 돌기 때문에 빌드할 때 `JAVA_HOME=/opt/homebrew/opt/openjdk@17`을 지정한다.
+- **JDK**: 이 Mac의 기본 `java`는 Homebrew OpenJDK 17이다. Homebrew로 openjdk@21, openjdk@25, openjdk 27(Maven 의존성)도 설치되어 있다. 이 프로젝트는 Java 25로 빌드·실행한다 (D-023).
+- **Maven 3.10.2**: Homebrew로 설치함 (2026-11-24). 빌드할 때 `JAVA_HOME=/opt/homebrew/opt/openjdk@25`를 지정한다 (`tools/dist/package-mac.sh`는 자동으로 씀).
 - **DB**: 내장 H2라 따로 띄울 것이 없다. 실행하면 사용자 홈의 `.newsbando/`에 DB 파일이 생긴다.
   - Claude가 확인할 때는 `java -Duser.home=<scratchpad 폴더> …`로 홈을 scratchpad로 돌려 사용자의 `~/.newsbando`를 건드리지 않고, 끝나면 지운다.
 - **Node.js 24**: mapshaper를 `npx -y mapshaper@0.8.7`로 실행한다 (전역 설치 안 함).

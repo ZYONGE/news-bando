@@ -25,7 +25,7 @@
 
 | 영역 | 기술 |
 | --- | --- |
-| 언어 | Java 17 |
+| 언어 | Java 25 LTS |
 | 화면 | Swing + Java2D, FlatLaf (테마) |
 | DB | H2 2.5 (프로그램 안에서 도는 내장 파일 DB) + JDBC |
 | 지도 파일 읽기 | Gson (GeoJSON) |
@@ -98,7 +98,7 @@ news-bando/
 
 | 도구 | 버전 | 비고 |
 | --- | --- | --- |
-| JDK | 17 이상 | 배포판을 만들 때는 jpackage가 들어 있는 JDK |
+| JDK | 25 이상 | 배포판을 만들 때는 jpackage가 들어 있는 JDK |
 | Maven | 3.9 이상 | macOS: `brew install maven` |
 | Node.js | 24 이상 | 지도 데이터를 다시 만들 때만 필요 |
 

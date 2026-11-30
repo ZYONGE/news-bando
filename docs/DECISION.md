@@ -207,7 +207,7 @@
 
 | 영역 | 결정 |
 |---|---|
-| 언어 | Java 17 |
+| 언어 | Java 25 LTS (사용자 결정, D-023) |
 | 빌드 | Maven, 실행 JAR 하나(`maven-shade-plugin`으로 라이브러리 포함) |
 | 배포 | jpackage (JDK 기본): Java 실행 환경을 필요한 모듈만 줄여 함께 묶은 앱을 zip으로. macOS `tools/dist/package-mac.sh`, Windows `tools/dist/package-windows.ps1` |
 | 화면 | Swing + Java2D, FlatLaf (Apache 2.0) |

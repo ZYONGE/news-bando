@@ -5,7 +5,7 @@
 #   압축을 풀면 NewsBando.app 하나. Java 실행 환경·라이브러리·데이터·내장 DB가 모두 들어 있어 설치 없이 실행된다.
 #   이 맥과 같은 CPU(Apple Silicon이면 arm64)의 맥에서만 실행된다.
 #
-# 필요: JDK 17 이상(jpackage 포함), Maven. 빌드하는 컴퓨터에만 필요하고, 받는 컴퓨터에는 필요 없다.
+# 필요: JDK 25 이상(jpackage 포함), Maven. 빌드하는 컴퓨터에만 필요하고, 받는 컴퓨터에는 필요 없다.
 # 사용: tools/dist/package-mac.sh [버전]      (버전 기본값 1.0.0)
 set -euo pipefail
 
@@ -20,13 +20,13 @@ go_to_root() {
     cd "$(dirname "$0")/../.."
 }
 
-# JDK 17 이상의 jpackage를 찾는다. JAVA_HOME이 있으면 그것을, 없으면 Homebrew openjdk@17을 쓴다.
+# JDK 25 이상의 jpackage를 찾는다. JAVA_HOME이 있으면 그것을, 없으면 Homebrew openjdk@25를 쓴다.
 find_jdk() {
-    if [[ -z "${JAVA_HOME:-}" && -d /opt/homebrew/opt/openjdk@17 ]]; then
-        export JAVA_HOME=/opt/homebrew/opt/openjdk@17
+    if [[ -z "${JAVA_HOME:-}" && -d /opt/homebrew/opt/openjdk@25 ]]; then
+        export JAVA_HOME=/opt/homebrew/opt/openjdk@25
     fi
     if [[ ! -x "${JAVA_HOME:-}/bin/jpackage" ]]; then
-        echo "JDK 17 이상(jpackage 포함)이 필요합니다. JAVA_HOME을 지정하세요." >&2
+        echo "JDK 25 이상(jpackage 포함)이 필요합니다. JAVA_HOME을 지정하세요." >&2
         exit 1
     fi
 }
@@ -44,8 +44,8 @@ make_app() {
         --name "$NAME" --app-version "$VERSION" \
         --input target/dist/input --main-jar newsbando.jar --main-class "$MAIN_CLASS" \
         --add-modules "$MODULES" \
-        --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=2" \
-        --java-options "-Xmx512m" \
+        --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
+        --java-options "-Xmx512m --enable-native-access=ALL-UNNAMED" \
         --dest target/dist
 }
 
