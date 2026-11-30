@@ -27,6 +27,7 @@
 |---|---|
 | [docs/DECISION.md](docs/DECISION.md) | **현재 유효한 결정**, 미결정 항목 |
 | [docs/DECISION_LOG.md](docs/DECISION_LOG.md) | 과거 결정과 변경 이유 (추가만 함) |
+| [docs/ERD.md](docs/ERD.md) | DB 테이블·관계 (까마귀발 표기). README의 ERD와 함께 고친다 |
 | [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md) | 지도 데이터 출처·라이선스·가공 방법 |
 | [README.md](README.md) | 실행 방법, 디렉토리 구조 |
 
@@ -91,8 +92,9 @@
 ## 명령어
 
 ```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@25      # 빌드·실행은 JDK 25 기준
 mvn clean package                                   # target/newsbando.jar 생성 (라이브러리 포함)
-java -jar target/newsbando.jar                      # 프로그램 실행 (DB 파일은 ~/.newsbando/에 자동 생성)
+"$JAVA_HOME/bin/java" -jar target/newsbando.jar     # 프로그램 실행 (DB 파일은 ~/.newsbando/에 자동 생성). 기본 java(17)로는 안 됨
 tools/dist/package-mac.sh [버전]                    # macOS 배포판 zip (target/dist/, Java 실행 환경 포함)
 tools/map/build-map-data.sh                         # 지도 GeoJSON 다시 만들기 (원본은 tools/map/source/, L0_SIMPLIFY~L3_SIMPLIFY로 단계별 비율 조정)
 python3 -I tools/map/make_regions_csv.py            # regions.csv 다시 만들기

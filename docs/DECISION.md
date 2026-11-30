@@ -140,6 +140,7 @@
 ## 5. 뉴스 데이터
 
 - **헤드라인**: 약 2,300개(231개 지역 × 10건), **txt 파일 하나**에 지역별 구역으로 나눠 적는다: `src/main/resources/data/news/headlines.txt` (UTF-8)
+  - **파일 하나 유지** (2026-11-30 검토, D-024): 지역별(231개 × 10줄)·분야별로 나누지 않는다. 구역 하나가 10줄이라 지역별로 나누면 파일만 늘고, 분야는 줄마다 붙는 값이라 같은 지역이 여러 파일로 흩어진다. LLM 분류 스크립트도 한 파일의 `[미분류]`를 옮기는 규칙이다
   - 원본은 사용자가 만든 `docs/지역별_뉴스헤드라인.txt`. 지어낸 헤드라인 2,225건 + 실제 기사 제목 85건 (사용자 결정, 2026-11-26)
   - 지어낸 헤드라인: 날짜(2026-11-01~26)·가상 언론사·분야를 임의로 배정
   - 실제 기사 제목: 언론사·게재일은 원본 출처 그대로, 기사 주소는 줄 위 `# [실제]` 주석에만 둔다 (화면에 링크 없음). 게재일을 확인하지 못한 33건은 날짜를 임의로 넣고 주석에 적는다
@@ -193,6 +194,7 @@
 - 접속 주소: `jdbc:h2:file:<홈>/.newsbando/newsbando;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1` (테이블·열 이름 소문자, 프로그램이 끝날 때까지 DB를 열어 둠)
 - 뉴스반도를 두 개 띄우면 DB 파일이 잠겨 두 번째 창에 "이미 실행 중" 안내와 "다시 시도" 버튼이 나온다 (H2 오류 90020)
 - **스키마**: `src/main/resources/db/schema.sql`을 프로그램이 시작할 때 실행한다 (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`)
+- **ERD**: [ERD.md](ERD.md) (까마귀발 표기, 사용자 결정 2026-11-30). README에도 같은 표기의 ERD를 둔다. 스키마가 바뀌면 둘 다 고친다
 
   | 테이블 | 열 |
   |---|---|
@@ -217,8 +219,9 @@
 
 ## 8. 실행
 
-- `mvn clean package` → `java -jar target/newsbando.jar`. 미리 설치하거나 설정할 것은 없다 (DB 파일은 처음 실행 때 생김)
-- 배포판: `tools/dist/package-mac.sh [버전]` → `target/dist/NewsBando-<버전>-mac-<arm64|x64>.zip`, Windows에서 `tools\dist\package-windows.ps1 [-Version 버전]` → `target\dist\NewsBando-<버전>-windows-x64.zip`. 받는 컴퓨터에는 Java가 없어도 된다 (빌드한 컴퓨터와 같은 OS·CPU에서만 실행)
+- **JDK 25 기준**: JDK 25로 `mvn clean package` → JDK 25의 `java -jar target/newsbando.jar`. 다른 버전의 `java`로는 실행되지 않는다 (Java 25 클래스 파일). 그 밖에 미리 설치하거나 설정할 것은 없다 (DB 파일은 처음 실행 때 생김)
+  - macOS(Homebrew): `JAVA_HOME=/opt/homebrew/opt/openjdk@25`
+- 배포판(JDK 25의 jpackage, Java 25 실행 환경 포함): `tools/dist/package-mac.sh [버전]` → `target/dist/NewsBando-<버전>-mac-<arm64|x64>.zip`, Windows에서 `tools\dist\package-windows.ps1 [-Version 버전]` → `target\dist\NewsBando-<버전>-windows-x64.zip`. 받는 컴퓨터에는 Java가 없어도 된다 (빌드한 컴퓨터와 같은 OS·CPU에서만 실행)
 
 ## 9. 저장소 공개
 

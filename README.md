@@ -13,6 +13,7 @@
 - [기술 스택](#기술-스택)
 - [기능](#기능)
 - [필수 요구사항 대응표](#필수-요구사항-대응표)
+- [ERD](#erd)
 - [디렉토리 구조](#디렉토리-구조)
 - [How to Run](#how-to-run)
 - [헤드라인 넣기](#헤드라인-넣기)
@@ -33,7 +34,9 @@
 | 배포 | jpackage (Java 실행 환경을 함께 묶은 앱, zip) |
 | 지도 데이터 가공 | mapshaper, Python 스크립트 |
 
-결정 사항과 미결정 항목은 [docs/DECISION.md](docs/DECISION.md), 결정 이력은 [docs/DECISION_LOG.md](docs/DECISION_LOG.md), 지도 데이터 출처는 [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md).
+빌드와 실행은 모두 **JDK 25**(Java 25 LTS)로 합니다.
+
+결정 사항과 미결정 항목은 [docs/DECISION.md](docs/DECISION.md), 결정 이력은 [docs/DECISION_LOG.md](docs/DECISION_LOG.md), DB 구조는 [docs/ERD.md](docs/ERD.md), 지도 데이터 출처는 [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md).
 
 ## 기능
 
@@ -63,6 +66,38 @@
 | 스레드 | `app.StartupWorker` (SwingWorker: `doInBackground`·`process`·`done`, 진행률 `setProgress`), `news.NewsSearchWorker` (SwingWorker), `NewsPanel.reload` (늦게 끝난 조회 버리기), `MapPanel.animateTo`·`settleTimer` (javax.swing.Timer) |
 | DB 연동 | `db.Database` (`embedded`·`open`·`createSchema`), `news.NewsDao` (`find`: WITH RECURSIVE·PreparedStatement, `findCategories`, `replaceAll`: 배치), `region.RegionDao.upsertAll`, `StartupWorker.saveAll` (트랜잭션), `db.SchemaReader.read` (DatabaseMetaData) |
 
+## ERD
+
+내장 DB(H2)의 테이블 두 개와 관계입니다. **까마귀발(Crow's Foot) 표기**이고, 열마다의 설명·인덱스는 [docs/ERD.md](docs/ERD.md)에 있습니다. 프로그램 정보 탭에서는 실행 중인 DB 구조를 읽어 같은 표기로 그립니다.
+
+```mermaid
+erDiagram
+    region |o--o{ region : "상위 지역 (parent_code)"
+    region ||--o{ headline : "지역의 헤드라인 (region_code)"
+
+    region {
+        VARCHAR(10) code PK
+        VARCHAR(40) name
+        VARCHAR(10) level
+        VARCHAR(10) parent_code FK
+    }
+
+    headline {
+        INT id PK
+        VARCHAR(10) region_code FK
+        DATE news_date
+        VARCHAR(60) press
+        VARCHAR(20) category
+        VARCHAR(300) title
+        INT file_order
+    }
+```
+
+| 관계 | 카디널리티 | 뜻 |
+| --- | --- | --- |
+| `region` → `region` (`parent_code`) | 상위 0..1 : 하위 0..N | 시·도 → 시·군·구 → (특례시만) 일반구. 시·도는 상위가 없음 |
+| `region` → `headline` (`region_code`) | 지역 정확히 1 : 헤드라인 0..N | 헤드라인은 반드시 한 지역에 속함 |
+
 ## 디렉토리 구조
 
 Java 파일은 **기능별**, 그 밖의 파일은 **종류별**로 나눕니다.
@@ -87,7 +122,7 @@ news-bando/
 ├── tools/map/                            # 지도 GeoJSON·regions.csv 생성 스크립트
 ├── tools/news/                           # 헤드라인 지역 분류 스크립트 (예정)
 ├── tools/dist/                           # 배포판 만들기 (macOS·Windows)
-├── docs/                                 # 결정 문서, 데이터 출처, 헤드라인 원본
+├── docs/                                 # 결정 문서, ERD, 데이터 출처, 헤드라인 원본
 ├── CLAUDE.md
 └── README.md
 ```
@@ -98,7 +133,7 @@ news-bando/
 
 | 도구 | 버전 | 비고 |
 | --- | --- | --- |
-| JDK | 25 이상 | 배포판을 만들 때는 jpackage가 들어 있는 JDK |
+| JDK | **25** (Java 25 LTS) | 빌드·실행·배포판 모두 JDK 25. 배포판을 만들 때는 jpackage가 들어 있는 JDK |
 | Maven | 3.9 이상 | macOS: `brew install maven` |
 | Node.js | 24 이상 | 지도 데이터를 다시 만들 때만 필요 |
 
@@ -106,10 +141,15 @@ DB 서버는 설치하지 않습니다. 내장 DB(H2)가 프로그램 안에서 
 
 ### 빌드와 실행
 
+JDK 25로 빌드하고 JDK 25의 `java`로 실행합니다. 다른 버전의 `java`(예: 17)로 실행하면 `UnsupportedClassVersionError`가 납니다 (Java 25 클래스 파일, 버전 69).
+
 ```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@25   # macOS(Homebrew) 예. 다른 환경은 JDK 25 설치 경로
 mvn clean package
-java -jar target/newsbando.jar
+"$JAVA_HOME/bin/java" -jar target/newsbando.jar
 ```
+
+Windows(PowerShell)에서는 `$env:JAVA_HOME = "<JDK 25 설치 경로>"`로 지정한 뒤 `mvn clean package`로 빌드하고 `& "$env:JAVA_HOME\bin\java" -jar target\newsbando.jar`로 실행합니다.
 
 - DB 파일은 사용자 홈의 `.newsbando` 폴더(`newsbando.mv.db`)에 생깁니다. 처음 실행할 때 만들어지고, 지워도 다음 실행 때 다시 만듭니다.
 - 시작할 때마다 `headlines.txt`와 `regions.csv`를 DB에 다시 넣습니다 (헤드라인은 비우고 다시 넣음).
@@ -118,7 +158,7 @@ java -jar target/newsbando.jar
 
 ### 배포판 만들기 (설치 없이 실행)
 
-Java 실행 환경을 함께 묶은 앱을 zip으로 만듭니다. 받는 컴퓨터에는 Java도 DB도 필요 없습니다. 빌드한 컴퓨터와 같은 OS·CPU에서만 실행됩니다.
+JDK 25의 jpackage로 Java 25 실행 환경을 함께 묶은 앱을 zip으로 만듭니다. 받는 컴퓨터에는 Java도 DB도 필요 없습니다. 빌드한 컴퓨터와 같은 OS·CPU에서만 실행됩니다.
 
 ```bash
 tools/dist/package-mac.sh 1.0.0
