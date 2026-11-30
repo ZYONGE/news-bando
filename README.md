@@ -1,10 +1,11 @@
 # 뉴스반도 (NewsBando) — Java Swing 버전
 
-지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여주는 PC용 Swing 프로그램 (내장 DB H2 사용, 설치 없이 실행, Java 과목 기말고사 대체 과제)
+지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여주는 PC용 Swing 프로그램 (로컬 MySQL + JDBC, Java 과목 기말고사 대체 과제)
 
-- **완전 독립 프로그램**: 서버 없이 그 컴퓨터 안에서만 동작합니다. Windows와 macOS는 배포 방식만 다르고 프로그램은 같습니다.
-- **JDBC로 DB 연동**: 프로그램 안에서 도는 내장 DB(H2)에 JDBC로 연결합니다.
-- **가볍고 빠르게**: 꼭 필요한 라이브러리만 쓰고, 오래 걸리는 일은 백그라운드 스레드에서 합니다.
+- **이 PC의 로컬 DB**: 그 컴퓨터에 설치된 MySQL에 JDBC로 연결합니다. 웹 서버·원격 DB·외부 API는 쓰지 않습니다. Windows와 macOS는 배포 방식만 다르고 프로그램은 같습니다.
+- **테이블 14개 ERD**: 지역·지도 레이어·언론사·분야·헤드라인·키워드·LLM 요약까지 관계로 묶었습니다 ([ERD 그림](docs/erd.png)).
+- **Java와 SQL만**: 프로그램은 Java와 SQL로만 만들었습니다.
+- **가볍고 빠르게**: 움직일 때만 그리고, 무거운 그림은 이미지로 미리 그려 붙이며, 오래 걸리는 일은 백그라운드 스레드에서 합니다.
 
 > 이 README는 `java-swing-version` 브랜치 기준입니다. 웹 버전(Tomcat + 서블릿 + D3)은 `java-web-version`, iOS 앱 버전은 `main` 브랜치에 있습니다.
 
@@ -27,7 +28,7 @@
 | --- | --- |
 | 언어 | Java 25 LTS |
 | 화면 | Swing + Java2D, FlatLaf (테마) |
-| DB | H2 2.5 (프로그램 안에서 도는 내장 파일 DB) + JDBC |
+| DB | 로컬 MySQL 8 이상 + JDBC (MySQL Connector/J 9.6) |
 | 지도 파일 읽기 | Gson (GeoJSON) |
 | 빌드 | Maven, 실행 JAR 하나 (maven-shade-plugin) |
 | 배포 | jpackage (Java 실행 환경을 함께 묶은 앱, zip) |
@@ -37,7 +38,7 @@
 
 ## 기능
 
-1. **시작 불러오기**: 헤드라인 txt와 지역 목록을 읽어 내장 DB(H2)에 넣고, 지도 데이터 4단계를 읽습니다. 백그라운드 스레드에서 하고 진행 막대로 보여 줍니다. 실패하면 이유와 "다시 시도" 버튼이 나옵니다.
+1. **시작 불러오기**: MySQL에 연결하고(처음이면 테이블과 시드 데이터를 넣음) 지역·분야·지도 레이어 목록을 DB에서 읽은 뒤, 지도 데이터 4단계를 읽습니다. 백그라운드 스레드에서 하고 진행 막대로 보여 줍니다. 실패하면 이유와 "다시 시도" 버튼이 나옵니다.
 2. **지도**: 첫 화면은 남한 시·도. 클릭하거나 휠로 확대하면 시·도 → 시·군·구 → (특례시) 일반구로 들어가고, 축소하면 한반도 전체까지 나옵니다.
 3. **뉴스 패널**: 들어간 지역(하위 지역 포함)의 헤드라인을 최신순으로 보여 줍니다. 더 나뉘지 않는 지역을 누르면 그 지역으로 좁힙니다.
 4. **검색·분야 필터**: 지금 범위 안에서 제목 검색, 분야(관광·문화·생활·경제·교통·날씨·교육) 선택.
@@ -61,7 +62,7 @@
 | Swing GUI | `app.MainFrame` (JFrame, JTabbedPane, JSplitPane), `map.MapPanel`, `news.NewsPanel`, `info.InfoPanel`, `app.LoadingPanel` |
 | 이벤트 처리 | `MapPanel.MouseHandler` (`mousePressed`·`mouseDragged`·`mouseReleased`·`mouseMoved`·`mouseWheelMoved`), `MapPanel.onKey`, `MapPanel.FocusHandler`, `MainFrame.showMain` (PropertyChangeListener), `MainFrame.bindEscape` (키 바인딩), `NewsPanel.createHeader` (DocumentListener·ActionListener) |
 | 스레드 | `app.StartupWorker` (SwingWorker: `doInBackground`·`process`·`done`, 진행률 `setProgress`), `news.NewsSearchWorker` (SwingWorker), `NewsPanel.reload` (늦게 끝난 조회 버리기), `MapPanel.animateTo`·`settleTimer` (javax.swing.Timer) |
-| DB 연동 | `db.Database` (`embedded`·`open`·`createSchema`), `news.NewsDao` (`find`: WITH RECURSIVE·PreparedStatement, `findCategories`, `replaceAll`: 배치), `region.RegionDao.upsertAll`, `StartupWorker.saveAll` (트랜잭션), `db.SchemaReader.read` (DatabaseMetaData) |
+| DB 연동 | `db.Database` (`fromSecretFile`·`open`·`isInstalled`·`install`: 트랜잭션), `news.NewsDao` (`find`: WITH RECURSIVE·JOIN·PreparedStatement, `findCategories`), `region.RegionDao.findAll`, `map.MapLayerDao.findFileNames`, `db.SchemaReader.read` (DatabaseMetaData) |
 
 ## 디렉토리 구조
 
@@ -73,21 +74,20 @@ news-bando/
 ├── src/main/
 │   ├── java/com/newsbando/
 │   │   ├── app/      # 시작점, 창, 시작 불러오기(스레드), 리소스 읽기
-│   │   ├── db/       # 내장 DB(H2) 연결, 스키마, 테이블 구조 읽기(ERD)
+│   │   ├── db/       # MySQL 연결·처음 설치, 테이블 구조 읽기(ERD)
 │   │   ├── region/   # 지역 목록 읽기·DB 저장·이름 찾기
 │   │   ├── map/      # GeoJSON 읽기, 지도 그리기·이벤트, 이름 겹침 처리
 │   │   ├── news/     # 헤드라인 읽기·DB 조회, 뉴스 패널, 조회 스레드
 │   │   └── info/     # 정보 탭, ERD 그림
 │   └── resources/
-│       ├── data/regions.csv              # 지역 목록
-│       ├── data/news/headlines.txt       # 헤드라인 (지역별 구역)
 │       ├── data/map/*.geojson            # 지도 4단계 (peninsula, sido, sigungu, gu)
-│       ├── db/schema.sql                 # 테이블 정의
+│       ├── db/schema.sql                 # 테이블 14개 정의
+│       ├── db/data.sql                   # 시드 데이터 (지역·언론사·헤드라인 등)
+│       ├── secret.properties.example     # MySQL 접속 정보 예시 (복사해 secret.properties로)
 │       └── info/                         # 정보 탭 메뉴(sections.txt)·글(*.html)·쓰는 법(README.md)
-├── tools/map/                            # 지도 GeoJSON·regions.csv 생성 스크립트
-├── tools/news/                           # 헤드라인 지역 분류 스크립트 (예정)
+├── tools/map/                            # 지도 GeoJSON·regions.csv 생성 스크립트 (개발 도구)
 ├── tools/dist/                           # 배포판 만들기 (macOS·Windows)
-├── docs/                                 # 결정 문서, 데이터 출처, 헤드라인 원본
+├── docs/                                 # 결정 문서, 명세, ERD 그림, 데이터 출처, 헤드라인 원본
 ├── CLAUDE.md
 └── README.md
 ```
@@ -100,9 +100,19 @@ news-bando/
 | --- | --- | --- |
 | JDK | 25 이상 | 배포판을 만들 때는 jpackage가 들어 있는 JDK |
 | Maven | 3.9 이상 | macOS: `brew install maven` |
+| MySQL | 8 이상 | macOS: `brew install mysql` 후 `brew services start mysql` |
 | Node.js | 24 이상 | 지도 데이터를 다시 만들 때만 필요 |
 
-DB 서버는 설치하지 않습니다. 내장 DB(H2)가 프로그램 안에서 함께 돌아갑니다.
+### MySQL 준비 (처음 한 번)
+
+MySQL에 뉴스반도용 사용자를 만들고 `newsbando` DB 권한을 줍니다.
+
+```sql
+CREATE USER 'newsbando'@'localhost' IDENTIFIED BY '비밀번호';
+GRANT ALL PRIVILEGES ON newsbando.* TO 'newsbando'@'localhost';
+```
+
+`src/main/resources/secret.properties.example`을 같은 폴더에 `secret.properties`로 복사하고 비밀번호를 적습니다 (git에 올라가지 않음).
 
 ### 빌드와 실행
 
@@ -111,14 +121,13 @@ mvn clean package
 java -jar target/newsbando.jar
 ```
 
-- DB 파일은 사용자 홈의 `.newsbando` 폴더(`newsbando.mv.db`)에 생깁니다. 처음 실행할 때 만들어지고, 지워도 다음 실행 때 다시 만듭니다.
-- 시작할 때마다 `headlines.txt`와 `regions.csv`를 DB에 다시 넣습니다 (헤드라인은 비우고 다시 넣음).
-- 뉴스반도를 두 개 띄우면 DB 파일이 잠겨 두 번째 창에 "이미 실행 중" 안내가 나옵니다. 다른 창을 닫고 "다시 시도"를 누릅니다.
-- DB 오류가 계속되면 프로그램을 닫고 `.newsbando` 폴더를 지운 뒤 다시 실행합니다.
+- 처음 연결할 때 `newsbando` DB와 테이블 14개를 만들고(`schema.sql`) 시드 데이터를 넣습니다(`data.sql`, 한 트랜잭션). 다음부터는 조회만 합니다.
+- MySQL이 꺼져 있거나 접속 정보가 틀리면 불러오기 화면에 이유와 "다시 시도" 버튼이 나옵니다.
+- 시드를 다시 넣으려면 `map_layer` 테이블을 비우고 다시 실행합니다 (모든 테이블을 지우고 새로 만듭니다).
 
 ### 배포판 만들기 (설치 없이 실행)
 
-Java 실행 환경을 함께 묶은 앱을 zip으로 만듭니다. 받는 컴퓨터에는 Java도 DB도 필요 없습니다. 빌드한 컴퓨터와 같은 OS·CPU에서만 실행됩니다.
+Java 실행 환경을 함께 묶은 앱을 zip으로 만듭니다. 받는 컴퓨터에 Java는 필요 없지만 MySQL과 같은 접속 계정은 있어야 합니다 (접속 정보가 빌드 때 JAR에 들어감). 빌드한 컴퓨터와 같은 OS·CPU에서만 실행됩니다.
 
 ```bash
 tools/dist/package-mac.sh 1.0.0
@@ -134,17 +143,15 @@ powershell -ExecutionPolicy Bypass -File tools\dist\package-windows.ps1 -Version
 
 ## 헤드라인 넣기
 
-`src/main/resources/data/news/headlines.txt`에 지역별 구역을 나눠 적습니다. 지역 코드는 `src/main/resources/data/regions.csv`의 `code`입니다.
+헤드라인은 `src/main/resources/db/data.sql`의 `headline` INSERT 문에 있습니다. 언론사(`press`)·분야(`category`)·지역(`region`)은 id·코드로 가리킵니다.
 
-```
-[41111 수원시 장안구]
-2026-11-20 | 반도일보(가상) | 문화 | 장안구 주민센터에서 가을 음악회 열려
+```sql
+INSERT INTO headline (id, region_code, press_id, category_id, news_date, title) VALUES
+(2311, '41111', 1, 6, '2026-11-20', '장안구 주민센터에서 가을 음악회 열려');
 ```
 
-- 한 줄은 `날짜 | 언론사 | 분야 | 제목`이고, 날짜는 `YYYY-MM-DD`입니다.
-- 지역을 정하지 않은 헤드라인은 `[미분류]` 구역에 적습니다. 화면에는 나오지 않고, 나중에 로컬 LLM 스크립트(`tools/news/`)가 지역 구역으로 옮깁니다.
-- 잘못된 줄은 건너뛰고 콘솔(표준 오류)에 줄 번호가 남습니다.
-- 파일을 고친 뒤에는 다시 빌드해 실행하면 반영됩니다.
+- 같은 날짜는 `id`가 작은 것이 위에 보입니다.
+- 고친 뒤에는 `map_layer`를 비우고 다시 실행하면 시드 전체를 다시 넣습니다.
 
 ## 지도 데이터 다시 만들기
 
@@ -152,7 +159,7 @@ powershell -ExecutionPolicy Bypass -File tools\dist\package-windows.ps1 -Version
 
 ```bash
 tools/map/build-map-data.sh                  # src/main/resources/data/map/*.geojson
-python3 -I tools/map/make_regions_csv.py     # src/main/resources/data/regions.csv
+python3 -I tools/map/make_regions_csv.py     # tools/map/regions.csv (지도 도구용, data.sql의 region과 같은 목록)
 ```
 
 단순화 비율은 화면 단계마다 다르며, 환경 변수로 바꿀 수 있습니다. (낮을수록 단순)
@@ -174,7 +181,7 @@ L0_SIMPLIFY=0.03% L1_SIMPLIFY=0.5% tools/map/build-map-data.sh
 
 - 행정구역 경계: 통계청 SGIS 행정동 경계(공공누리 제1유형)를 가공한 [vuski/admdongkor](https://github.com/vuski/admdongkor) (CC BY 4.0). 화면 하단·정보 탭과 보고서에 출처를 표기합니다.
 - 북한 경계: [Natural Earth](https://www.naturalearthdata.com) (퍼블릭 도메인)
-- 뉴스 헤드라인은 **샘플 데이터**입니다. 언론사에 "(가상)"이 붙은 것은 지어낸 문장이고, 나머지 85건은 실제 기사 제목으로 화면에 언론사·게재일을 출처로 표시합니다 (기사 링크는 화면에 넣지 않음).
+- 뉴스 헤드라인은 **샘플 데이터**입니다. 언론사에 "(가상)"이 붙은 것은 지어낸 문장이고, 나머지 85건은 실제 기사 제목으로 화면에 언론사·게재일을 출처로 표시합니다 (기사 주소는 DB `headline_source`에만 있고 화면에 넣지 않음).
 - 외부 API와 크롤링을 쓰지 않습니다. 유료·저작권 문제가 있는 서비스를 쓰지 않습니다.
 - 특정 정치색을 드러내지 않습니다.
 

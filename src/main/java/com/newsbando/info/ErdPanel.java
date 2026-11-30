@@ -11,9 +11,13 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Stroke;
 import java.awt.geom.Path2D;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 import javax.swing.JPanel;
 
@@ -22,15 +26,30 @@ import com.newsbando.db.SchemaReader.Table;
 
 /**
  * 실제 DB에서 읽은 테이블 구조로 ERD(개체-관계 다이어그램)를 그린다.
- * 테이블은 가로로 늘어놓고, 외래 키는 까마귀발 표기(1 : N)로 잇는다. 자기 참조 외래 키는 왼쪽에 고리로 그린다.
+ * 테이블은 {@link #COLUMNS}의 열에 위에서부터 쌓고, 외래 키는 까마귀발 표기(1 : N)로 잇는다.
+ * 관계선은 열 사이 빈칸에서만 꺾이고, 같은 빈칸을 지나는 선은 한 칸씩 옆으로 비켜 겹치지 않는다. 자기 참조 외래 키는 왼쪽에 고리로 그린다.
  */
 public class ErdPanel extends JPanel {
 
+    /**
+     * 테이블을 놓을 열 (왼쪽부터). 외래 키가 가리키는 테이블을 왼쪽 열에 두어, 관계선이 바로 옆 열 사이로만 지나게 한다.
+     * 여기에 없는 테이블은 맨 오른쪽 열에 놓는다.
+     */
+    private static final List<List<String>> COLUMNS = List.of(
+            List.of("region_level", "data_source", "press_type"),
+            List.of("region", "map_layer", "press", "category", "llm_model"),
+            List.of("headline", "keyword", "region_summary"),
+            List.of("headline_source", "headline_keyword", "summary_headline"));
+
     private static final int MARGIN = 70;
-    private static final int GAP = 180;
+    private static final int GAP = 140;         // 열 사이 빈칸 (관계선이 지나는 곳)
+    private static final int V_GAP = 36;        // 같은 열의 테이블 사이 간격
+    private static final int LANE_START = 18;   // 빈칸 왼쪽에서 첫 관계선까지 거리
+    private static final int LANE_STEP = 10;    // 같은 빈칸을 지나는 관계선 사이 간격
+    private static final int LOOP_OUT = 24;     // 자기 참조 고리가 상자 왼쪽으로 나가는 거리
     private static final int HEADER_H = 34;
     private static final int ROW_H = 26;
-    private static final int MIN_BOX_W = 280;
+    private static final int MIN_BOX_W = 220;
     private static final Color HEADER_BG = new Color(0x6b6355);
     private static final Color BOX_BORDER = new Color(0x6b6355);
     private static final Color ROW_LINE = new Color(0xe5e0d4);
@@ -80,22 +99,67 @@ public class ErdPanel extends JPanel {
     }
 
     /**
-     * 테이블마다 상자 자리를 정한다. 상자 너비는 가장 긴 열 설명에 맞춘다.
+     * 테이블마다 상자 자리를 정한다. 열마다 위에서부터 쌓고, 한 열의 상자 너비는 그 열에서 가장 긴 열 설명에 맞춘다.
      *
      * @param fm 글씨 크기를 잴 FontMetrics
      */
     private void layoutBoxes(FontMetrics fm) {
         boxes.clear();
-        int x = MARGIN + 40;   // 왼쪽 자기 참조 고리 자리
-        for (Table t : tables) {
+        int x = MARGIN;
+        for (List<Table> column : tableColumns()) {
             int w = MIN_BOX_W;
-            for (Column c : t.columns()) {
-                w = Math.max(w, 48 + fm.stringWidth(columnLabel(c)) + 24 + fm.stringWidth(c.type()) + 12);
+            for (Table t : column) {
+                w = Math.max(w, boxWidth(t, fm));
             }
-            Rectangle box = new Rectangle(x, MARGIN, w, HEADER_H + ROW_H * t.columns().size());
-            boxes.put(t.name(), box);
+            int y = MARGIN;
+            for (Table t : column) {
+                Rectangle box = new Rectangle(x, y, w, HEADER_H + ROW_H * t.columns().size());
+                boxes.put(t.name(), box);
+                y += box.height + V_GAP;
+            }
             x += w + GAP;
         }
+    }
+
+    /**
+     * 테이블을 {@link #COLUMNS}에 따라 열로 나눈다. DB에는 없는 이름은 건너뛰고, 목록에 없는 테이블은 마지막 열에 모은다.
+     *
+     * @return 열 목록 (각 열은 위에서부터의 테이블 목록)
+     */
+    private List<List<Table>> tableColumns() {
+        List<List<Table>> columns = new ArrayList<>();
+        Set<String> placed = new HashSet<>();
+        for (List<String> names : COLUMNS) {
+            List<Table> column = new ArrayList<>();
+            for (String name : names) {
+                Table t = findTable(name);
+                if (t != null) {
+                    column.add(t);
+                    placed.add(name);
+                }
+            }
+            columns.add(column);
+        }
+        List<Table> rest = tables.stream().filter(t -> !placed.contains(t.name())).toList();
+        if (!rest.isEmpty()) {
+            columns.add(rest);
+        }
+        return columns;
+    }
+
+    /**
+     * 테이블 상자에 필요한 너비를 잰다 (키 표시 + 열 설명 + 자료형).
+     *
+     * @param t  테이블
+     * @param fm 글씨 크기를 잴 FontMetrics
+     * @return 너비 (px)
+     */
+    private static int boxWidth(Table t, FontMetrics fm) {
+        int w = 0;
+        for (Column c : t.columns()) {
+            w = Math.max(w, 48 + fm.stringWidth(columnLabel(c)) + 24 + fm.stringWidth(c.type()) + 12);
+        }
+        return w;
     }
 
     /**
@@ -173,6 +237,7 @@ public class ErdPanel extends JPanel {
     private void paintRelations(Graphics2D g2) {
         g2.setColor(LINE);
         g2.setStroke(new BasicStroke(1.5f));
+        Map<Integer, Integer> lanesUsed = new HashMap<>();   // 빈칸 왼쪽 x → 그 빈칸을 지나는 관계선 수
         for (Table t : tables) {
             Rectangle from = boxes.get(t.name());
             for (int i = 0; i < t.columns().size(); i++) {
@@ -191,7 +256,9 @@ public class ErdPanel extends JPanel {
                 if (from == to) {
                     paintSelfLoop(g2, from.x, fromY, toY);
                 } else {
-                    paintLink(g2, from, fromY, to, toY);
+                    int gapLeft = from.x < to.x ? from.x + from.width : to.x + to.width;
+                    int lane = lanesUsed.merge(gapLeft, 1, Integer::sum) - 1;
+                    paintLink(g2, from, fromY, to, toY, gapLeft + LANE_START + lane * LANE_STEP);
                 }
             }
         }
@@ -206,7 +273,7 @@ public class ErdPanel extends JPanel {
      * @param oneY  가리키는 열의 y (1 쪽)
      */
     private void paintSelfLoop(Graphics2D g2, int x, int manyY, int oneY) {
-        int out = x - 40;
+        int out = x - LOOP_OUT;
         Path2D path = new Path2D.Double();
         path.moveTo(x, manyY);
         path.lineTo(out, manyY);
@@ -220,23 +287,23 @@ public class ErdPanel extends JPanel {
     }
 
     /**
-     * 서로 다른 두 테이블 사이의 관계를 꺾인 선으로 그린다.
+     * 서로 다른 두 테이블 사이의 관계를 꺾인 선으로 그린다. 세로 부분은 열 사이 빈칸의 laneX에 둔다.
      *
      * @param g2    그래픽 컨텍스트
      * @param from  외래 키가 있는 상자 (N 쪽)
      * @param fromY 외래 키 열의 y
      * @param to    가리키는 상자 (1 쪽)
      * @param toY   가리키는 열의 y
+     * @param laneX 선의 세로 부분이 지나는 x
      */
-    private void paintLink(Graphics2D g2, Rectangle from, int fromY, Rectangle to, int toY) {
+    private void paintLink(Graphics2D g2, Rectangle from, int fromY, Rectangle to, int toY, int laneX) {
         boolean toLeft = to.x < from.x;
         int startX = toLeft ? from.x : from.x + from.width;
         int endX = toLeft ? to.x + to.width : to.x;
-        int midX = (startX + endX) / 2;
         Path2D path = new Path2D.Double();
         path.moveTo(startX, fromY);
-        path.lineTo(midX, fromY);
-        path.lineTo(midX, toY);
+        path.lineTo(laneX, fromY);
+        path.lineTo(laneX, toY);
         path.lineTo(endX, toY);
         g2.draw(path);
         int dirFrom = toLeft ? -1 : 1;
@@ -282,9 +349,10 @@ public class ErdPanel extends JPanel {
     private void paintCaption(Graphics2D g2) {
         int bottom = boxes.values().stream().mapToInt(r -> r.y + r.height).max().orElse(MARGIN);
         g2.setColor(MUTED);
-        g2.drawString("실행 중인 내장 DB(H2)에서 JDBC DatabaseMetaData로 읽어 그린 ERD입니다 (행 수는 지금 값).", MARGIN, bottom + 44);
-        g2.drawString("region 1 : N headline (지역마다 헤드라인 여러 개) · region 1 : N region (상위 지역 하나에 하위 지역 여러 개)",
-                MARGIN, bottom + 68);
+        g2.drawString("실행 중인 MySQL에서 JDBC DatabaseMetaData로 읽어 그린 ERD입니다 (테이블 " + tables.size()
+                + "개, 행 수는 지금 값).", MARGIN, bottom + 44);
+        g2.drawString("까마귀발 쪽이 N, 막대 두 개 쪽이 1 · headline_keyword·summary_headline은 N : M을 잇는 연결 테이블 · "
+                + "llm_model·region_summary는 지역 한 문장 요약(추후 구현)용", MARGIN, bottom + 68);
     }
 
     /**

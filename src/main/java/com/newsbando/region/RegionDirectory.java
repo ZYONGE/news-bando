@@ -1,11 +1,9 @@
 package com.newsbando.region;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -23,19 +21,10 @@ public final class RegionDirectory {
     /**
      * 지역 목록으로 찾아보기 표를 만든다.
      *
-     * @param regions 지역 목록 (regions.csv)
+     * @param regions 지역 목록 (DB region 테이블)
      */
     public RegionDirectory(List<Region> regions) {
         regions.forEach(r -> byCode.put(r.code(), r));
-    }
-
-    /**
-     * 쓸 수 있는 지역 코드 전체를 돌려준다.
-     *
-     * @return 지역 코드 집합
-     */
-    public Set<String> codes() {
-        return Collections.unmodifiableSet(byCode.keySet());
     }
 
     /**

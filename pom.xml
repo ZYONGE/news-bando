@@ -15,11 +15,18 @@
     </properties>
 
     <dependencies>
-        <!-- 내장 DB: 프로그램 안에서 도는 SQL DB (MPL 2.0 / EPL 1.0). 따로 설치할 DB 서버가 필요 없다. -->
+        <!-- MySQL JDBC 드라이버 (GPL 2.0 + Universal FOSS Exception). 이 컴퓨터에 설치된 MySQL에 연결한다. -->
         <dependency>
-            <groupId>com.h2database</groupId>
-            <artifactId>h2</artifactId>
-            <version>2.5.252</version>
+            <groupId>com.mysql</groupId>
+            <artifactId>mysql-connector-j</artifactId>
+            <version>9.6.0</version>
+            <exclusions>
+                <!-- X DevAPI(문서 저장소)용이라 JDBC에는 필요 없다. 빼면 JAR가 약 1.7MB 작아진다. -->
+                <exclusion>
+                    <groupId>com.google.protobuf</groupId>
+                    <artifactId>protobuf-java</artifactId>
+                </exclusion>
+            </exclusions>
         </dependency>
         <!-- GeoJSON 읽기 (Apache 2.0) -->
         <dependency>

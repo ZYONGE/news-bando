@@ -13,12 +13,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 정보 탭의 ERD를 그리려고 실제 DB의 테이블 구조(열, 기본 키, 외래 키, 행 수)를 JDBC 메타데이터로 읽는다.
+ * 정보 탭의 ERD를 그리려고 실제 DB의 모든 테이블 구조(열, 기본 키, 외래 키, 행 수)를 JDBC 메타데이터로 읽는다.
  */
 public final class SchemaReader {
-
-    /** ERD에 그릴 테이블 (그리는 순서) */
-    private static final List<String> TABLES = List.of("region", "headline");
 
     /**
      * 열 하나.
@@ -49,7 +46,7 @@ public final class SchemaReader {
     }
 
     /**
-     * region, headline 테이블의 구조와 행 수를 읽는다.
+     * 지금 DB(MySQL 데이터베이스)에 있는 모든 테이블의 구조와 행 수를 이름순으로 읽는다.
      *
      * @param conn DB 연결
      * @return 테이블 목록
@@ -57,31 +54,50 @@ public final class SchemaReader {
      */
     public static List<Table> read(Connection conn) throws SQLException {
         DatabaseMetaData meta = conn.getMetaData();
-        String schema = conn.getSchema();   // H2는 테이블이 스키마(public) 아래에 있다
+        String catalog = conn.getCatalog();   // MySQL은 데이터베이스 이름이 catalog다
         List<Table> tables = new ArrayList<>();
-        for (String table : TABLES) {
-            tables.add(new Table(table, columns(meta, schema, table), rowCount(conn, table)));
+        for (String table : tableNames(meta, catalog)) {
+            tables.add(new Table(table, columns(meta, catalog, table), rowCount(conn, table)));
         }
         return tables;
+    }
+
+    /**
+     * 데이터베이스의 테이블 이름을 이름순으로 읽는다.
+     *
+     * @param meta    DB 메타데이터
+     * @param catalog 데이터베이스 이름
+     * @return 테이블 이름 목록
+     * @throws SQLException 읽지 못한 경우
+     */
+    private static List<String> tableNames(DatabaseMetaData meta, String catalog) throws SQLException {
+        List<String> names = new ArrayList<>();
+        try (ResultSet rs = meta.getTables(catalog, null, "%", new String[] {"TABLE"})) {
+            while (rs.next()) {
+                names.add(rs.getString("TABLE_NAME"));
+            }
+        }
+        names.sort(null);
+        return names;
     }
 
     /**
      * 테이블의 열 목록을 정의된 순서대로 읽는다. 기본 키·외래 키 정보도 함께 붙인다.
      *
      * @param meta   DB 메타데이터
-     * @param schema 스키마 이름 (H2는 public)
+     * @param catalog 데이터베이스 이름
      * @param table  테이블 이름
      * @return 열 목록
      * @throws SQLException 읽지 못한 경우
      */
-    private static List<Column> columns(DatabaseMetaData meta, String schema, String table) throws SQLException {
-        Set<String> pk = primaryKeys(meta, schema, table);
-        Map<String, String> fk = foreignKeys(meta, schema, table);
+    private static List<Column> columns(DatabaseMetaData meta, String catalog, String table) throws SQLException {
+        Set<String> pk = primaryKeys(meta, catalog, table);
+        Map<String, String> fk = foreignKeys(meta, catalog, table);
         List<Column> columns = new ArrayList<>();
-        try (ResultSet rs = meta.getColumns(null, schema, table, null)) {
+        try (ResultSet rs = meta.getColumns(catalog, null, table, null)) {
             while (rs.next()) {
                 String name = rs.getString("COLUMN_NAME");
-                String type = typeName(rs.getString("TYPE_NAME"), rs.getInt("COLUMN_SIZE"));
+                String type = typeName(rs.getString("TYPE_NAME"), rs.getInt("COLUMN_SIZE"), rs.getInt("DECIMAL_DIGITS"));
                 columns.add(new Column(name, type, pk.contains(name), fk.get(name),
                         rs.getInt("NULLABLE") == DatabaseMetaData.columnNullable));
             }
@@ -90,16 +106,18 @@ public final class SchemaReader {
     }
 
     /**
-     * DB가 알려 준 자료형 이름을 ERD에 적을 짧은 이름으로 바꾼다. (예: "CHARACTER VARYING", 10 → "VARCHAR(10)")
+     * DB가 알려 준 자료형 이름을 ERD에 적을 짧은 이름으로 바꾼다. (예: "VARCHAR", 10 → "VARCHAR(10)")
      *
-     * @param type DB의 자료형 이름
-     * @param size 문자열 열의 최대 길이
+     * @param type   DB의 자료형 이름
+     * @param size   문자열 열의 최대 길이, DECIMAL 열의 전체 자릿수
+     * @param digits DECIMAL 열의 소수 자릿수
      * @return ERD에 적을 자료형
      */
-    private static String typeName(String type, int size) {
+    private static String typeName(String type, int size, int digits) {
         return switch (type) {
-            case "CHARACTER VARYING", "VARCHAR" -> "VARCHAR(" + size + ")";
-            case "INTEGER" -> "INT";
+            case "VARCHAR" -> "VARCHAR(" + size + ")";
+            case "DECIMAL" -> "DECIMAL(" + size + "," + digits + ")";
+            case "BIT" -> "BOOLEAN";   // MySQL의 BOOLEAN은 TINYINT(1)이고, JDBC는 BIT로 알려 준다
             default -> type;
         };
     }
@@ -108,14 +126,14 @@ public final class SchemaReader {
      * 테이블의 기본 키 열 이름을 읽는다.
      *
      * @param meta   DB 메타데이터
-     * @param schema 스키마 이름 (H2는 public)
+     * @param catalog 데이터베이스 이름
      * @param table  테이블 이름
      * @return 기본 키 열 이름 집합
      * @throws SQLException 읽지 못한 경우
      */
-    private static Set<String> primaryKeys(DatabaseMetaData meta, String schema, String table) throws SQLException {
+    private static Set<String> primaryKeys(DatabaseMetaData meta, String catalog, String table) throws SQLException {
         Set<String> keys = new HashSet<>();
-        try (ResultSet rs = meta.getPrimaryKeys(null, schema, table)) {
+        try (ResultSet rs = meta.getPrimaryKeys(catalog, null, table)) {
             while (rs.next()) {
                 keys.add(rs.getString("COLUMN_NAME"));
             }
@@ -127,15 +145,15 @@ public final class SchemaReader {
      * 테이블의 외래 키를 읽는다.
      *
      * @param meta   DB 메타데이터
-     * @param schema 스키마 이름 (H2는 public)
+     * @param catalog 데이터베이스 이름
      * @param table  테이블 이름
      * @return 열 이름 → 가리키는 "테이블.열"
      * @throws SQLException 읽지 못한 경우
      */
-    private static Map<String, String> foreignKeys(DatabaseMetaData meta, String schema, String table)
+    private static Map<String, String> foreignKeys(DatabaseMetaData meta, String catalog, String table)
             throws SQLException {
         Map<String, String> keys = new HashMap<>();
-        try (ResultSet rs = meta.getImportedKeys(null, schema, table)) {
+        try (ResultSet rs = meta.getImportedKeys(catalog, null, table)) {
             while (rs.next()) {
                 keys.put(rs.getString("FKCOLUMN_NAME"), rs.getString("PKTABLE_NAME") + "." + rs.getString("PKCOLUMN_NAME"));
             }
@@ -147,7 +165,7 @@ public final class SchemaReader {
      * 테이블의 행 수를 센다.
      *
      * @param conn  DB 연결
-     * @param table 테이블 이름 (코드 안의 고정 목록에서만 온다)
+     * @param table 테이블 이름 (DB 메타데이터에서 읽은 이름)
      * @return 행 수
      * @throws SQLException 세지 못한 경우
      */

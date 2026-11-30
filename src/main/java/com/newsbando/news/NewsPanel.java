@@ -20,6 +20,7 @@ import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListCellRenderer;
 import javax.swing.ListSelectionModel;
@@ -277,10 +278,13 @@ public class NewsPanel extends JPanel {
 
     /**
      * 헤드라인 한 칸: 제목(줄바꿈) + "지역 · 언론사 · 날짜 · 분야".
+     * 제목은 HTML 라벨 대신 줄바꿈하는 글 상자로 그려, 목록을 채울 때 칸마다 HTML을 해석하는 부하가 없다.
      */
     private final class HeadlineRenderer extends JPanel implements ListCellRenderer<Headline> {
 
-        private final JLabel title = new JLabel();
+        private static final int SIDE_PADDING = 16;
+
+        private final JTextArea title = new JTextArea();
         private final JLabel meta = new JLabel();
 
         /**
@@ -290,8 +294,13 @@ public class NewsPanel extends JPanel {
             super(new BorderLayout(0, 4));
             setBorder(BorderFactory.createCompoundBorder(
                     BorderFactory.createMatteBorder(0, 0, 1, 0, new Color(0xe5e0d4)),
-                    BorderFactory.createEmptyBorder(10, 16, 10, 16)));
-            title.setFont(title.getFont().deriveFont(14f));
+                    BorderFactory.createEmptyBorder(10, SIDE_PADDING, 10, SIDE_PADDING)));
+            title.setFont(meta.getFont().deriveFont(14f));
+            title.setLineWrap(true);
+            title.setWrapStyleWord(true);
+            title.setEditable(false);
+            title.setOpaque(false);
+            title.setBorder(null);
             meta.setFont(meta.getFont().deriveFont(12f));
             add(title, BorderLayout.CENTER);
             add(meta, BorderLayout.SOUTH);
@@ -310,8 +319,9 @@ public class NewsPanel extends JPanel {
         @Override
         public Component getListCellRendererComponent(JList<? extends Headline> jList, Headline h, int index,
                                                       boolean selected, boolean focused) {
-            int width = Math.max(120, jList.getWidth() - 40);
-            title.setText("<html><body style='width:" + width + "'>" + escape(h.title()) + "</body></html>");
+            title.setText(h.title());
+            // 글 상자에 너비를 주어야 줄바꿈한 높이(preferred size)가 정해진다
+            title.setSize(Math.max(120, jList.getWidth() - SIDE_PADDING * 2), Short.MAX_VALUE);
             meta.setText(regions.label(h.region()) + " · " + h.press() + " · " + h.date() + " · " + h.category());
             if (selected) {
                 setBackground(jList.getSelectionBackground());

@@ -9,16 +9,20 @@
 **뉴스반도 (NewsBando) — Java Swing 버전** — 지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여주는 PC용 Swing 프로그램. Java 과목 기말고사 대체 과제용 학습 프로젝트.
 
 - 과제 요건: **Swing GUI + 이벤트 처리로 만든 PC 프로그램, 스레드 사용, DB 연동**. 평가: 기능 완성도, UI/UX, 코드 품질, 결과보고서, 3분 시연 영상, 스레드, DB (D-019). 언어(Java)와 꼭 넣을 기능은 **채점기준표로 정해져 있다**. 과제 공지·제출물·결과보고서 요령은 `docs/DECISION.md` 0절 (D-022)
-- **완전 독립 프로그램** (D-022): 서버(웹·DB·외부 API) 개입 없이 그 컴퓨터 안에서만 구동한다. Windows와 macOS는 배포 방식만 다르고 프로그램은 같다
+- **이 PC의 로컬 DB에 의존** (D-024): 그 컴퓨터에 설치된 MySQL에 JDBC로 연결한다. 웹 서버·원격 DB·외부 API는 쓰지 않는다. Windows와 macOS는 배포 방식만 다르고 프로그램은 같다
 - **JDBC 필수** (D-022, 채점기준표): DB 연동은 반드시 JDBC로 한다 (ORM 등으로 바꾸지 않음)
 - **가볍고 빠르게** (D-022): 시작 시간·메모리·배포판 크기를 작게 유지한다
 
-- **이 컴퓨터 안에서만** 동작: Swing 프로그램(실행 JAR) + 내장 DB H2(파일 DB, `~/.newsbando/`). DB 서버 설치·접속 정보 없음 (D-021)
-- Java 25 LTS, Maven(실행 JAR, maven-shade-plugin), JDBC(H2), Gson, FlatLaf. 배포판은 jpackage(`tools/dist/`)
+- **Java와 SQL로만** 만든다 (D-024): 최소·단순·명확한 분할·정확한 주석·명료한 이름이 절대 규칙. 프로그램 밖의 개발 도구(지도 가공·배포 스크립트)와 정보 탭 HTML은 예외
+- **화면 부하는 최소, 프레임률은 최대** (D-024): 움직일 때만 그리고, 무거운 그림은 이미지로 미리 그려 붙인다
+- **이 컴퓨터 안에서만** 동작: Swing 프로그램(실행 JAR) + 로컬 MySQL(`localhost`, DB `newsbando`). 접속 정보는 `secret.properties`
+- Java 25 LTS, Maven(실행 JAR, maven-shade-plugin), JDBC(MySQL Connector/J), Gson, FlatLaf. 배포판은 jpackage(`tools/dist/`)
 - 화면: Swing + Java2D로 GeoJSON 지도를 그림 (메르카토르 투영, `AffineTransform`으로 확대·이동)
 - 스레드: `StartupWorker`(시작 불러오기 + 진행 막대), `NewsSearchWorker`(뉴스 조회·검색), 둘 다 `SwingWorker`
 - **외부 API 사용 안 함** (외부 뉴스 API, 외부 LLM API 모두)
-- 뉴스 데이터: 헤드라인 약 2,300개(대부분 지어낸 문장 + 가상 언론사, 일부 실제 기사 제목 + 실제 언론사)를 txt 파일 하나(`src/main/resources/data/news/headlines.txt`)에 지역별 구역으로 적음 → 프로그램 시작 때 Java 리더로 읽어 DB에 다시 넣기 → 화면은 DB에서 조회. 지역 분류는 로컬 LLM 스크립트(`tools/news/`, 본체 미정)
+- DB: 테이블 14개(ERD `docs/erd.png`). `src/main/resources/db/schema.sql`(테이블) + `data.sql`(시드: 헤드라인 2,310건 등)이 원본이고, 처음 연결할 때 `Database.install()`이 넣는다. 화면은 DB에서 조회만 한다
+- 뉴스 데이터: 대부분 지어낸 문장 + 가상 언론사, 일부 실제 기사 제목 + 실제 언론사
+- 로컬 LLM으로 지역 뉴스를 한 문장으로 요약 (추후 구현, 테이블 `llm_model`·`region_summary`·`summary_headline`만 있음)
 - 지역: 시·도 → 시·군·구 → (특례시만) 일반구, 북한은 단일 지역
 
 자세한 내용은 아래 문서가 기준이다.
@@ -37,7 +41,7 @@
   - "어떻게 만들지", "설계해 줘" 같은 요청은 코드가 아니라 문서·설명으로 답한다.
   - 코드가 필요해 보이면 먼저 사용자에게 묻는다.
 - `docs/DECISION.md`의 **미결정 항목**에 걸린 기능은 결정 전까지 구현하지 않는다.
-- Java 패키지는 기능별 `app`·`db`·`region`·`map`·`news`·`info` (`docs/DECISION.md` 6절). 프로그램이 시작할 때 `headlines.txt`를 DB에 다시 넣으므로, 파일을 고치면 다시 빌드해 실행한다. 형식은 `docs/DECISION.md` 5절.
+- Java 패키지는 기능별 `app`·`db`·`region`·`map`·`news`·`info` (`docs/DECISION.md` 6절). 데이터를 고치면 `data.sql`을 고치고 DB에 다시 설치한다 (`docs/DECISION.md` 5절).
 - 지도 데이터는 화면 단계마다 단순화 비율이 다르다. 한 화면에는 한 단계의 레이어만 그린다 (경계가 조금씩 어긋나므로).
 - GeoJSON 바깥 고리는 시계 방향으로 만든다 (`smooth_topojson.py`가 맞춤, 웹 버전 d3-geo용). Swing 버전은 짝홀 규칙으로 채워 방향과 상관없다.
 - 경계선은 TopoJSON arc 단위로 둥글게 다듬는다. 지역마다 따로 다듬으면 이웃 사이에 틈이 생긴다.
@@ -56,14 +60,14 @@
 
 - **코드는 최소한으로, 가장 단순하게, 필요한 것만** 만든다. 당장 쓰지 않는 추상화·설정·라이브러리·파일을 미리 넣지 않는다.
 - **Java 파일은 모두 기능별로** 나눈다: `src/main/java/com/newsbando/<기능>/` (계층별 controller/service/dao로 나누지 않는다)
-- **Java 외의 파일은 종류별로** 나눈다: `resources/data/`, `resources/data/map/`, `resources/data/news/`, `resources/db/`, `resources/info/`
+- **Java 외의 파일은 종류별로** 나눈다: `resources/data/map/`, `resources/db/`, `resources/info/`
 - **모든 메소드(함수)에 설명 주석을 단다.** Java는 Javadoc, JavaScript는 JSDoc, 스크립트도 같다.
 - Swing 화면은 화면 스레드(EDT)에서만 고친다. DB·파일 같은 오래 걸리는 일은 `SwingWorker`로 백그라운드에서 한다.
 - DB 연결은 조회마다 새로 연다 (스레드끼리 `Connection`을 같이 쓰지 않음). SQL 값은 `PreparedStatement`로 넘긴다.
 - 외부 API를 부르지 않는다. 라이브러리는 무료·오픈소스만 쓰고 Maven으로 받아 실행 JAR에 묶는다.
 - 서버가 필요한 구성, JDBC를 감추는 라이브러리, 무거운 라이브러리를 넣지 않는다. OS별로 다르게 동작하는 코드를 넣지 않는다 (OS 차이는 `tools/dist/` 배포 스크립트에만). 기능을 더할 때 시작 시간·메모리·배포판 크기에 주는 영향을 함께 본다 (D-022)
-- 지역 코드(`code`)는 GeoJSON, `regions.csv`, DB, API에서 모두 같은 값을 쓴다.
-- 비밀 값이 생기면 `src/main/resources/secret.properties`에만 둔다 (`.gitignore` 대상). 절대 커밋하지 않는다. (지금은 내장 DB라 DB 비밀번호가 없다)
+- 지역 코드(`code`)는 GeoJSON, DB(`region`), `tools/map/regions.csv`에서 모두 같은 값을 쓴다.
+- 비밀 값이 생기면 `src/main/resources/secret.properties`에만 둔다 (`.gitignore` 대상). 절대 커밋하지 않는다. (지금은 MySQL 접속 정보. 예시는 `secret.properties.example`)
 - 변경 후 빌드(`mvn clean package`)해서 확인한다.
 
 ### 3. 저작권·법률 준수
@@ -75,7 +79,7 @@
 
 ### 4. 정치 중립
 
-- 특정 정치색을 드러내지 않는다. 문구·샘플 헤드라인·LLM 분류 지시문·정렬 모두 해당된다.
+- 특정 정치색을 드러내지 않는다. 문구·샘플 헤드라인·LLM 요약 지시문·정렬 모두 해당된다.
 
 ### 5. Git
 
@@ -95,14 +99,15 @@ mvn clean package                                   # target/newsbando.jar 생�
 java -jar target/newsbando.jar                      # 프로그램 실행 (DB 파일은 ~/.newsbando/에 자동 생성)
 tools/dist/package-mac.sh [버전]                    # macOS 배포판 zip (target/dist/, Java 실행 환경 포함)
 tools/map/build-map-data.sh                         # 지도 GeoJSON 다시 만들기 (원본은 tools/map/source/, L0_SIMPLIFY~L3_SIMPLIFY로 단계별 비율 조정)
-python3 -I tools/map/make_regions_csv.py            # regions.csv 다시 만들기
+python3 -I tools/map/make_regions_csv.py            # tools/map/regions.csv 다시 만들기 (지도 도구용)
 ```
 
 ## 로컬 환경 메모
 
 - **JDK**: 이 Mac의 기본 `java`는 Homebrew OpenJDK 17이다. Homebrew로 openjdk@21, openjdk@25, openjdk 27(Maven 의존성)도 설치되어 있다. 이 프로젝트는 Java 25로 빌드·실행한다 (D-023).
 - **Maven 3.10.2**: Homebrew로 설치함 (2026-11-24). 빌드할 때 `JAVA_HOME=/opt/homebrew/opt/openjdk@25`를 지정한다 (`tools/dist/package-mac.sh`는 자동으로 씀).
-- **DB**: 내장 H2라 따로 띄울 것이 없다. 실행하면 사용자 홈의 `.newsbando/`에 DB 파일이 생긴다.
-  - Claude가 확인할 때는 `java -Duser.home=<scratchpad 폴더> …`로 홈을 scratchpad로 돌려 사용자의 `~/.newsbando`를 건드리지 않고, 끝나면 지운다.
+- **DB**: Homebrew MySQL(`brew services`로 실행 중), DB `newsbando`, 사용자 `newsbando`(그 DB에만 모든 권한). 접속 정보는 `src/main/resources/secret.properties` (비밀번호에 한글이 있어 UTF-8로 읽는다)
+  - Claude가 mysql 클라이언트로 확인할 때는 비밀번호를 명령줄에 넣지 말고 scratchpad의 임시 옵션 파일(`--defaults-file`, 권한 600)을 쓰고, 끝나면 지운다.
+  - 예전 H2 파일 `~/.newsbando/`는 더 쓰지 않는다.
 - **Node.js 24**: mapshaper를 `npx -y mapshaper@0.8.7`로 실행한다 (전역 설치 안 함).
 - **지도 원본 데이터**: `tools/map/source/`에 받아 둔다 (약 48MB, `.gitignore` 대상). 받는 주소는 `docs/DATA_SOURCE.md`.

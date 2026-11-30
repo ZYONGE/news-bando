@@ -22,7 +22,7 @@ public final class Resources {
     /**
      * 클래스패스의 텍스트 파일을 UTF-8로 연다. 파일 맨 앞의 BOM(메모장 등이 붙임)은 건너뛴다.
      *
-     * @param path 클래스패스 경로 (예: "/data/regions.csv")
+     * @param path 클래스패스 경로 (예: "/db/schema.sql")
      * @return 파일 리더 (다 쓰면 닫는다)
      * @throws IOException 파일이 없거나 읽지 못한 경우
      */

@@ -416,3 +416,26 @@
   - README·DECISION.md·CLAUDE.md·정보 탭(`tech.html`)의 Java 버전 표기를 25로 맞춘다
 - **기록 정리:** 이 변경은 처음에 커밋하지 않은 수정으로 D-020이라 적혀 있었으나, 그 사이 D-020~D-022가 다른 결정으로 쓰여 D-023으로 다시 매겼다
 
+
+## D-024. 로컬 MySQL로 변경, 엔티티 14개 ERD와 SQL 시드, 화면 부하 줄이기, Java·SQL만, 지역 한 문장 요약 예정
+
+- **날짜:** 2026-11-30
+- **범위:** `java-swing-version` 브랜치
+- **결정 (사용자):**
+  - DB를 내장 H2에서 **클라이언트 PC에 설치된 로컬 DB(MySQL 8 이상)** 로 바꾸고 JDBC로 연결한다. 접속 정보는 `secret.properties`(git 제외)
+  - DB 구성을 넓힌다: **엔티티 10개 이상**을 릴레이션으로 묶어 ERD를 설계하고 인스턴스(시드 데이터)를 넣는다. 범위는 지금 화면 기능 + LLM 요약을 받치는 **데이터 중심** (로그인·북마크 같은 사용자 기능은 넣지 않음)
+  - 데이터는 **SQL 시드 파일**(`schema.sql` + `data.sql`)로 넣는다. 프로그램은 조회만 한다
+  - **모든 구현은 Java와 SQL**로 한다. 최소·단순·명확한 분할·정확한 주석·명료한 이름을 절대 규칙으로 삼는다. 단, 프로그램 밖의 개발 도구(지도 가공 Python·셸, 배포 스크립트)와 정보 탭 HTML은 그대로 둔다
+  - Swing 화면은 **컴퓨터 부하를 최소로, 프레임률은 최대로** 한다
+  - **로컬 LLM으로 지역 뉴스를 한 문장으로 요약**한다 (추후 구현). 테이블만 먼저 만든다
+- **Claude가 정한 세부:**
+  - 테이블 14개: `region_level`, `data_source`, `region`, `map_layer`, `press_type`, `press`, `category`, `headline`, `headline_source`, `keyword`, `headline_keyword`, `llm_model`, `region_summary`, `summary_headline` (그림 `docs/erd.png`)
+  - `data.sql`은 기존 `headlines.txt`·`regions.csv`를 한 번 변환해 만들었다 (헤드라인 2,310건, 언론사 38곳, 실제 기사 출처 85건 중 게재일 미확인 33건, 키워드 30개·연결 3,114건). 이제 `data.sql`이 원본이고, `headlines.txt`와 Java 리더(`HeadlineReader`, `RegionReader`)는 지웠다. `regions.csv`는 지도 도구용으로 `tools/map/`으로 옮겼다
+  - 처음 연결할 때 `map_layer`가 비어 있으면 `Database.install()`이 `schema.sql`(기존 테이블을 지우고 새로 만듦)과 `data.sql`(한 트랜잭션)을 실행한다. 주소의 `createDatabaseIfNotExist=true`로 DB도 만든다
+  - 프로그램이 새 테이블을 쓰는 곳: 지역 목록(`region`), 분야 목록(`category`), 지도 GeoJSON 파일 목록(`map_layer`), 헤드라인 조회(`headline` + `press` + `category` JOIN), ERD(DB의 모든 테이블을 `DatabaseMetaData`로 읽음)
+  - 같은 날짜의 정렬은 `file_order` 대신 `id`(원본에 적힌 순서)로 한다
+  - MySQL 드라이버 `mysql-connector-j` 9.6.0, X DevAPI용 `protobuf-java`는 빼서 JAR를 줄인다
+  - `secret.properties`를 UTF-8로 읽는다 (비밀번호에 한글이 있으면 ISO-8859-1로 읽어 로그인에 실패하던 문제)
+  - 화면 부하: 지도 캐시를 화면 장치 형식 이미지(`createCompatibleImage`)로, 지역 이름은 흰 테두리 글씨를 이미지로 미리 그려 붙이고 자리는 확대 값이 바뀔 때만 다시 계산, 애니메이션 간격은 화면 주사율에 맞춤, 배율 표시는 소수 둘째 자리가 바뀔 때만 갱신, 뉴스 목록의 제목은 HTML 라벨 대신 줄바꿈 글 상자
+  - ERD 그림은 테이블을 4열로 놓고 관계선을 열 사이 빈칸에서 한 칸씩 비켜 그린다
+- **이전 결정과 달라진 점:** D-021(H2 내장 DB, DB 비밀 값 없음), D-022의 "완전 독립 프로그램"(서버·DB 설치 없이 그 컴퓨터 안에서만) → 실행하는 PC에 MySQL이 필요하다. D-019·5절의 "txt가 원본, 시작할 때 DB에 다시 넣기", LLM **분류** 스크립트의 입출력 규칙(`headlines.txt`의 `[미분류]` 구역) → SQL 시드가 원본, 분류 스크립트 규칙은 효력을 잃고 LLM은 **요약**으로 바뀜. jpackage 배포판은 그대로 만들 수 있지만 받는 PC에 MySQL이 있어야 한다

@@ -3,7 +3,6 @@ package com.newsbando.app;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -14,24 +13,19 @@ import javax.swing.SwingWorker;
 import com.newsbando.db.Database;
 import com.newsbando.db.SchemaReader;
 import com.newsbando.map.GeoJsonReader;
+import com.newsbando.map.MapLayerDao;
 import com.newsbando.map.MapLayers;
 import com.newsbando.map.MapRegion;
-import com.newsbando.news.Headline;
-import com.newsbando.news.HeadlineReader;
 import com.newsbando.news.NewsDao;
-import com.newsbando.region.Region;
 import com.newsbando.region.RegionDao;
 import com.newsbando.region.RegionDirectory;
-import com.newsbando.region.RegionReader;
 
 /**
  * 프로그램을 시작할 때 오래 걸리는 준비를 백그라운드 스레드에서 한다.
- * regions.csv·headlines.txt 읽기 → DB 연결·테이블 만들기 → 지역·헤드라인 DB 저장 → 지도 GeoJSON 4단계 읽기 → ERD용 구조 읽기.
+ * MySQL 연결 → (처음이면) 테이블·시드 데이터 설치 → 지역·분야·지도 레이어 목록 조회 → 지도 GeoJSON 4단계 읽기 → ERD용 구조 읽기.
  * 진행률({@link #setProgress})과 지금 하는 일({@link #publish})을 불러오기 화면에 넘긴다.
  */
 public class StartupWorker extends SwingWorker<StartupWorker.Result, String> {
-
-    private static final String[] MAP_FILES = {"peninsula", "sido", "sigungu", "gu"};
 
     /**
      * 준비가 끝난 결과.
@@ -71,107 +65,47 @@ public class StartupWorker extends SwingWorker<StartupWorker.Result, String> {
      */
     @Override
     protected Result doInBackground() throws Exception {
-        step(5, "지역 목록(regions.csv)을 읽는 중…");
-        List<Region> regionList = readRegions();
-        RegionDirectory regions = new RegionDirectory(regionList);
-
-        step(10, "헤드라인 파일(headlines.txt)을 읽는 중…");
-        List<Headline> headlines = readHeadlines(regions);
-
-        step(20, "내장 DB를 여는 중…");
-        Database db = Database.embedded();
+        step(5, "MySQL에 연결하는 중…");
+        Database db = Database.fromSecretFile();
         try (Connection conn = db.open()) {
-            step(30, "테이블을 준비하는 중…");
-            Database.createSchema(conn);
-            step(35, "지역 " + regionList.size() + "곳과 헤드라인 " + headlines.size() + "건을 DB에 넣는 중…");
-            saveAll(conn, regionList, headlines);
-        }
+            if (!Database.isInstalled(conn)) {
+                step(15, "처음 실행: 테이블을 만들고 시드 데이터를 넣는 중…");
+                Database.install(conn);
+            }
+            step(30, "지역·분야 목록을 읽는 중…");
+            RegionDirectory regions = new RegionDirectory(RegionDao.findAll(conn));
+            List<String> categories = NewsDao.findCategories(conn);
+            List<String> mapFiles = MapLayerDao.findFileNames(conn);
 
-        MapLayers layers = readMapLayers();
+            MapLayers layers = readMapLayers(mapFiles);
 
-        step(95, "DB 구조와 분야 목록을 읽는 중…");
-        List<SchemaReader.Table> tables;
-        try (Connection conn = db.open()) {
-            tables = SchemaReader.read(conn);
-        }
-        List<String> categories = new NewsDao(db).findCategories();
+            step(95, "DB 구조를 읽는 중…");
+            List<SchemaReader.Table> tables = SchemaReader.read(conn);
 
-        step(100, "준비 완료");
-        return new Result(db, regions, layers, tables, categories);
-    }
-
-    /**
-     * regions.csv를 읽는다.
-     *
-     * @return 파일에 적힌 지역 목록
-     * @throws IOException 파일을 읽지 못한 경우
-     */
-    private static List<Region> readRegions() throws IOException {
-        try (BufferedReader reader = Resources.reader("/data/regions.csv")) {
-            return RegionReader.read(reader);
+            step(100, "준비 완료");
+            return new Result(db, regions, layers, tables, categories);
         }
     }
 
     /**
-     * headlines.txt를 읽는다. 건너뛴 줄은 줄 번호와 이유를 콘솔(표준 오류)에 남긴다.
+     * 지도 GeoJSON 4단계(한반도, 시·도, 시·군·구, 일반구)를 차례로 읽는다. 파일마다 진행률을 올린다.
      *
-     * @param regions 쓸 수 있는 지역 코드
-     * @return 파일에 적힌 순서의 헤드라인 목록
-     * @throws IOException 파일을 읽지 못한 경우
-     */
-    private static List<Headline> readHeadlines(RegionDirectory regions) throws IOException {
-        List<String> warnings = new ArrayList<>();
-        List<Headline> headlines;
-        try (BufferedReader reader = Resources.reader("/data/news/headlines.txt")) {
-            headlines = HeadlineReader.read(reader, regions.codes(), warnings);
-        }
-        warnings.forEach(w -> System.err.println("headlines.txt " + w));
-        System.err.println("headlines.txt: 헤드라인 " + headlines.size() + "건, 건너뛴 줄 " + warnings.size() + "개");
-        return headlines;
-    }
-
-    /**
-     * 지도 GeoJSON 4단계(한반도, 시·도, 시·군·구, 일반구)를 차례로 읽는다. 파일마다 진행률을 10씩 올린다.
-     *
+     * @param files 0단계부터 차례로 GeoJSON 파일 이름 (DB map_layer)
      * @return 단계별 지도 레이어
-     * @throws IOException 파일을 읽지 못한 경우
+     * @throws IOException 파일을 읽지 못했거나 4단계가 아닌 경우
      */
-    private MapLayers readMapLayers() throws IOException {
+    private MapLayers readMapLayers(List<String> files) throws IOException {
+        if (files.size() != 4) {
+            throw new IOException("map_layer 테이블에 지도 단계가 4개 있어야 합니다 (지금 " + files.size() + "개)");
+        }
         List<List<MapRegion>> layers = new ArrayList<>();
-        for (int i = 0; i < MAP_FILES.length; i++) {
-            step(50 + i * 10, "지도 데이터를 읽는 중… (" + (i + 1) + "/" + MAP_FILES.length + ", " + MAP_FILES[i] + ")");
-            try (BufferedReader reader = Resources.reader("/data/map/" + MAP_FILES[i] + ".geojson")) {
+        for (int i = 0; i < files.size(); i++) {
+            step(40 + i * 12, "지도 데이터를 읽는 중… (" + (i + 1) + "/4, " + files.get(i) + ")");
+            try (BufferedReader reader = Resources.reader("/data/map/" + files.get(i))) {
                 layers.add(GeoJsonReader.read(reader));
             }
         }
         return new MapLayers(layers.get(0), layers.get(1), layers.get(2), layers.get(3));
-    }
-
-    /**
-     * 지역(upsert)과 헤드라인(비우고 다시 넣기)을 한 트랜잭션으로 저장한다. 실패하면 모두 되돌린다.
-     * 되돌리기도 실패하면(연결이 끊긴 경우 등) 그 오류는 원래 오류에 덧붙여, 화면에는 원래 실패 이유가 보이게 한다.
-     * 실패한 연결은 호출한 쪽에서 바로 닫으므로 자동 커밋은 성공했을 때만 되돌린다.
-     *
-     * @param conn      DB 연결
-     * @param regions   지역 목록
-     * @param headlines 헤드라인 목록
-     * @throws SQLException 저장하지 못한 경우
-     */
-    private static void saveAll(Connection conn, List<Region> regions, List<Headline> headlines) throws SQLException {
-        conn.setAutoCommit(false);
-        try {
-            RegionDao.upsertAll(conn, regions);
-            NewsDao.replaceAll(conn, headlines);
-            conn.commit();
-        } catch (SQLException e) {
-            try {
-                conn.rollback();
-            } catch (SQLException rollbackError) {
-                e.addSuppressed(rollbackError);
-            }
-            throw e;
-        }
-        conn.setAutoCommit(true);
     }
 
     /**

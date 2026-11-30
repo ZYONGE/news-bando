@@ -10,7 +10,7 @@
 | `src/main/resources/data/map/sido.geojson` | 1단계 (남한) | 시·도 16개 + 북한 1개 | 17 | 0.3% | 76KB |
 | `src/main/resources/data/map/sigungu.geojson` | 2단계 (도 화면) | 시·군·구 229개 (특례시 외 일반구는 시로 합침) + 배경용 세종·북한 (`level: "sido"`) | 231 | 1% | 451KB |
 | `src/main/resources/data/map/gu.geojson` | 3단계 (특례시) | 특례시(수원·고양·용인·화성·창원)의 일반구 19개 + 배경용 시·군·구 224개(특례시 제외) + 세종·북한 (`level: "sido"`) | 245 | 3% | 927KB |
-| `src/main/resources/data/regions.csv` | — | sido·sigungu·gu의 지역 목록 (매칭·DB용) | 265 | — | 15KB |
+| `tools/map/regions.csv` | — | sido·sigungu·gu의 지역 목록 (DB `region` 시드와 같은 목록) | 265 | — | 15KB |
 
 - 단순화 비율은 사용자가 단계별로 정했다 (2026-11-22). 0·1단계 값은 "0단계는 아주 대략적인 실루엣, 1단계는 0과 2단계 사이"라는 기준으로 Claude가 고른 값이며, 데모를 보며 조정한다.
 - `peninsula.geojson`의 남한 덩어리 코드는 `00`, 북한은 `99`다. `00`은 뉴스 지역이 아니므로 `regions.csv`에 넣지 않는다.

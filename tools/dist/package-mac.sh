@@ -2,7 +2,7 @@
 # 뉴스반도 macOS 배포판 만들기
 #
 # 결과: target/dist/NewsBando-<버전>-mac-<arm64|x64>.zip
-#   압축을 풀면 NewsBando.app 하나. Java 실행 환경·라이브러리·데이터·내장 DB가 모두 들어 있어 설치 없이 실행된다.
+#   압축을 풀면 NewsBando.app 하나. Java 실행 환경·라이브러리·데이터가 들어 있다. 받는 컴퓨터에는 MySQL과 같은 접속 계정이 있어야 한다 (secret.properties가 JAR에 들어감).
 #   이 맥과 같은 CPU(Apple Silicon이면 arm64)의 맥에서만 실행된다.
 #
 # 필요: JDK 25 이상(jpackage 포함), Maven. 빌드하는 컴퓨터에만 필요하고, 받는 컴퓨터에는 필요 없다.

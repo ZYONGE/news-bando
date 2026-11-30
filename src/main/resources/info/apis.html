@@ -2,7 +2,7 @@
 <html>
 <body>
 <h2>API · 라이브러리 배경</h2>
-<p>이 프로그램은 인터넷의 외부 API(뉴스 API, 지도 API, LLM API)를 부르지 않습니다. 모든 데이터는 프로그램 안의 파일과 내장 DB(H2)에 있어, 설치 없이 바로 실행됩니다.
+<p>이 프로그램은 인터넷의 외부 API(뉴스 API, 지도 API, LLM API)를 부르지 않습니다. 지도 파일은 프로그램 안에, 지역·뉴스 데이터는 이 컴퓨터의 MySQL에 있습니다.
 아래는 Java 표준 API와 라이브러리를 어디에, 왜 썼는지에 대한 설명입니다.</p>
 
 <h3>Swing 이벤트 처리</h3>
@@ -16,7 +16,7 @@
 <h3>스레드</h3>
 <ul>
   <li>Swing 화면은 화면 스레드(EDT) 하나에서만 고쳐야 하고, EDT에서 오래 걸리는 일을 하면 화면이 멈춥니다.</li>
-  <li><b>SwingWorker — StartupWorker</b>: 파일 읽기, DB 연결·저장, 지도 1.5MB 읽기를 백그라운드 스레드에서 하고, <code>setProgress</code>·<code>publish</code>로 진행 막대와 안내 문구를 EDT에 넘깁니다.</li>
+  <li><b>SwingWorker — StartupWorker</b>: MySQL 연결과 (처음이면) 테이블·시드 설치, 지역·분야 조회, 지도 1.5MB 읽기를 백그라운드 스레드에서 하고, <code>setProgress</code>·<code>publish</code>로 진행 막대와 안내 문구를 EDT에 넘깁니다.</li>
   <li><b>SwingWorker — NewsSearchWorker</b>: 지역을 고르거나 검색할 때마다 DB 조회를 백그라운드에서 합니다. 조회마다 번호를 붙여, 늦게 끝난 이전 조회 결과는 버립니다.</li>
   <li><b>javax.swing.Timer</b>: 지도 이동 애니메이션(0.4초)과 "휠이 멈췄는지" 판단(0.2초). EDT에서 돌므로 화면을 바로 고칠 수 있습니다.</li>
 </ul>
@@ -29,11 +29,12 @@
   <li>지역 이름이 겹치면 가까운 빈자리로 옮기고, 자리가 없으면 숨깁니다.</li>
 </ul>
 
-<h3>JDBC (내장 DB H2)</h3>
+<h3>JDBC (로컬 MySQL)</h3>
 <ul>
-  <li><b>DriverManager</b>로 조회마다 연결을 새로 엽니다 (스레드끼리 연결을 같이 쓰지 않음). DB 파일은 사용자 홈의 <code>.newsbando</code> 폴더에 생기고, 지워도 다음 실행 때 다시 만듭니다.</li>
+  <li><b>DriverManager</b>로 조회마다 연결을 새로 엽니다 (스레드끼리 연결을 같이 쓰지 않음). 접속 정보는 <code>secret.properties</code>에 있습니다.</li>
   <li><b>PreparedStatement</b>: 검색어를 SQL에 직접 이어 붙이지 않아 SQL 삽입을 막습니다. LIKE의 %, _ 는 글자 그대로 찾도록 바꿉니다.</li>
-  <li><b>배치 + 트랜잭션</b>: 시작할 때 지역(upsert)과 헤드라인 약 2,300건을 한 트랜잭션으로 넣습니다. 중간에 실패하면 모두 되돌립니다.</li>
+  <li><b>SQL 시드 + 트랜잭션</b>: 처음 연결할 때 <code>schema.sql</code>로 테이블 14개를 만들고, <code>data.sql</code>(헤드라인 2,310건 등)을 한 트랜잭션으로 넣습니다. 중간에 실패하면 모두 되돌려 다음 실행 때 다시 넣습니다.</li>
+  <li><b>JOIN</b>: 헤드라인을 언론사(<code>press</code>)·분야(<code>category</code>) 테이블과 이어 이름을 함께 읽습니다.</li>
   <li><b>WITH RECURSIVE</b>: "경기도 전체"처럼 하위 지역(시·군 → 구)을 모두 모아 한 번에 조회합니다.</li>
   <li><b>DatabaseMetaData</b>: ERD 탭은 그림을 미리 그려 두지 않고, 실행 중인 DB의 테이블·열·키를 읽어 그립니다.</li>
 </ul>
@@ -42,7 +43,7 @@
 <ul>
   <li><b>Gson</b>: GeoJSON(JSON)을 트리로 읽습니다. JSON 파서를 직접 만들지 않으려고 썼습니다.</li>
   <li><b>FlatLaf</b>: Swing 기본 모양보다 깔끔한 요즘 스타일 테마. 검색창의 안내 문구·지우기 버튼도 FlatLaf 기능입니다.</li>
-  <li><b>H2 Database</b>: 프로그램 안에서 함께 도는 SQL DB. 따로 설치할 DB 서버가 없어 압축만 풀면 실행됩니다.</li>
+  <li><b>MySQL Connector/J</b>: Java에서 MySQL에 JDBC로 연결하는 드라이버. 문서 저장소용 부분(protobuf)은 빼서 크기를 줄였습니다.</li>
 </ul>
 </body>
 </html>

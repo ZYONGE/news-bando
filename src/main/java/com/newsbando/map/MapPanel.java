@@ -3,15 +3,18 @@ package com.newsbando.map;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
+import java.awt.DisplayMode;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsConfiguration;
 import java.awt.Point;
 import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.Stroke;
+import java.awt.Transparency;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.FocusEvent;
@@ -85,6 +88,7 @@ public class MapPanel extends JPanel {
     private static final Stroke OUTLINE = new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
     private static final Stroke FOCUS_RING = new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
     private static final Stroke LABEL_HALO = new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+    private static final double LABEL_PAD = 3;                   // 글씨 이미지 둘레 여백 (흰 테두리와 글자 삐침 자리)
 
     private static final String HINT = "휠 아래로: 확대 · 위로: 축소 · 드래그: 이동 · 클릭: 들어가기 / 뉴스 좁히기"
             + " · 키보드: Tab 지역 고르기, Enter 들어가기, Esc 뒤로";
@@ -121,18 +125,22 @@ public class MapPanel extends JPanel {
     private double cacheTx;
     private double cacheTy;
     private double deviceScale = 1;               // 화면 배율 (레티나 2)
-    private List<Label> labels = List.of();       // 들어간 지역의 이름 글씨 (단계가 바뀔 때 만든다)
+    private List<Label> labels = List.of();       // 들어간 지역의 이름 글씨 (단계·화면 배율이 바뀔 때 만든다)
+    private double labelScale;                    // 이름 글씨 이미지를 만든 화면 배율
+    private List<LabelPlacer.Box> labelBoxes = List.of();   // 이름 자리 (화면 좌표에서 (tx, ty)를 뺀 값)
+    private double labelBoxesK = Double.NaN;      // 이름 자리를 정한 확대 값 (이동만 하면 자리를 다시 정하지 않는다)
+    private double shownScale;                    // 마지막으로 알린 배율 (소수 둘째 자리)
     private Rectangle tooltipBounds;              // 마지막으로 그린 툴팁 자리 (그 부분만 다시 그릴 때 씀)
 
     /**
-     * 지역 이름 글씨 하나. 글씨 모양은 가운데가 (0, 0)이 되도록 미리 만들어 둔다.
+     * 지역 이름 글씨 하나. 흰 테두리를 두른 글씨를 작은 이미지에 미리 그려 두고, 매 프레임에는 이 이미지만 붙인다.
      *
-     * @param region  지역
-     * @param outline 글씨 모양
-     * @param w       글씨 너비
-     * @param h       글씨 높이
+     * @param region 지역
+     * @param sprite 글씨 이미지 (기기 픽셀 크기, 이미지 가운데가 글씨 가운데)
+     * @param w      글씨 너비 (겹침 판단용, 화면 px)
+     * @param h      글씨 높이 (겹침 판단용, 화면 px)
      */
-    private record Label(MapRegion region, Shape outline, double w, double h) {
+    private record Label(MapRegion region, BufferedImage sprite, double w, double h) {
     }
 
     /**
@@ -551,7 +559,10 @@ public class MapPanel extends JPanel {
         ty = t[2];
         updateHover();
         repaint();
-        firePropertyChange(PROP_SCALE, null, getScaleRatio());
+        double scale = Math.round(getScaleRatio() * 100) / 100.0;
+        double old = shownScale;
+        shownScale = scale;
+        firePropertyChange(PROP_SCALE, old, scale);   // 값이 같으면 보내지 않는다 (이동만 할 때 위쪽 표시를 고치지 않음)
     }
 
     /**
@@ -600,7 +611,7 @@ public class MapPanel extends JPanel {
         double toX = (cx - target[1]) / target[0];
         double toY = (cy - target[2]) / target[0];
         long start = System.nanoTime();
-        animation = new Timer(15, null);
+        animation = new Timer(frameIntervalMs(), null);
         animation.addActionListener(e -> {
             double t = Math.min(1, (System.nanoTime() - start) / 1e6 / ANIMATION_MS);
             double s = easeInOut(t);
@@ -613,6 +624,18 @@ public class MapPanel extends JPanel {
             }
         });
         animation.start();
+    }
+
+    /**
+     * 애니메이션 한 프레임의 간격을 화면 주사율에 맞춰 정한다 (60Hz면 16ms, 120Hz면 8ms).
+     * 주사율보다 자주 그려도 화면에는 보이지 않으므로 그만큼만 그린다.
+     *
+     * @return 프레임 간격 (ms), 주사율을 모르면 60Hz 기준
+     */
+    private int frameIntervalMs() {
+        GraphicsConfiguration gc = getGraphicsConfiguration();
+        int hz = gc == null ? DisplayMode.REFRESH_RATE_UNKNOWN : gc.getDevice().getDisplayMode().getRefreshRate();
+        return 1000 / (hz > 0 ? hz : 60);
     }
 
     /**
@@ -874,6 +897,9 @@ public class MapPanel extends JPanel {
         Graphics2D g2 = (Graphics2D) g.create();
         try {
             deviceScale = g2.getTransform().getScaleX();
+            if (labelScale != deviceScale) {
+                labels = makeLabels(current);   // 다른 배율의 모니터로 옮겼으면 글씨 이미지를 다시 만든다
+            }
             updateCache();
             drawCache(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -915,7 +941,7 @@ public class MapPanel extends JPanel {
         int w = deviceWidth();
         int h = deviceHeight();
         if (cache == null || cache.getWidth() != w || cache.getHeight() != h) {
-            cache = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
+            cache = compatibleImage(w, h, Transparency.OPAQUE);
         }
         Graphics2D g = cache.createGraphics();
         try {
@@ -931,6 +957,23 @@ public class MapPanel extends JPanel {
         cacheK = t[0];
         cacheTx = t[1];
         cacheTy = t[2];
+    }
+
+    /**
+     * 화면 장치와 같은 픽셀 형식의 이미지를 만든다. 형식 변환 없이 바로 붙일 수 있어(그래픽 가속) 그리기가 빠르다.
+     *
+     * @param w            가로 픽셀 수
+     * @param h            세로 픽셀 수
+     * @param transparency {@link Transparency#OPAQUE} 또는 {@link Transparency#TRANSLUCENT}
+     * @return 이미지
+     */
+    private BufferedImage compatibleImage(int w, int h, int transparency) {
+        GraphicsConfiguration gc = getGraphicsConfiguration();
+        if (gc != null) {
+            return gc.createCompatibleImage(w, h, transparency);
+        }
+        int type = transparency == Transparency.OPAQUE ? BufferedImage.TYPE_INT_RGB : BufferedImage.TYPE_INT_ARGB;
+        return new BufferedImage(w, h, type);   // 아직 화면에 붙기 전
     }
 
     /**
@@ -1054,7 +1097,7 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 들어간 지역들의 이름 글씨 모양을 미리 만든다. 단계가 바뀔 때만 부른다.
+     * 들어간 지역들의 이름 글씨 이미지를 미리 만든다. 단계나 화면 배율이 바뀔 때만 부른다.
      *
      * @param regions 들어간 지역들
      * @return 이름 글씨 목록
@@ -1067,39 +1110,78 @@ public class MapPanel extends JPanel {
             GlyphVector gv = font.createGlyphVector(frc, RegionDirectory.shortName(r.name()));
             Rectangle2D box = gv.getLogicalBounds();
             Shape outline = gv.getOutline((float) -box.getCenterX(), (float) -box.getCenterY());
-            list.add(new Label(r, outline, box.getWidth(), box.getHeight()));
+            list.add(new Label(r, labelSprite(outline, box.getWidth(), box.getHeight()), box.getWidth(), box.getHeight()));
         }
+        labelScale = deviceScale;
+        labelBoxesK = Double.NaN;   // 글씨가 바뀌었으니 자리를 다시 정한다
         return list;
     }
 
     /**
+     * 글씨 하나를 흰 테두리와 함께 투명 이미지에 그린다 (화면 배율만큼 크게 그려 레티나에서도 선명하다).
+     *
+     * @param outline 가운데가 (0, 0)인 글씨 모양
+     * @param w       글씨 너비
+     * @param h       글씨 높이
+     * @return 글씨 이미지
+     */
+    private BufferedImage labelSprite(Shape outline, double w, double h) {
+        int pw = (int) Math.ceil((w + LABEL_PAD * 2) * deviceScale);
+        int ph = (int) Math.ceil((h + LABEL_PAD * 2) * deviceScale);
+        BufferedImage sprite = compatibleImage(pw, ph, Transparency.TRANSLUCENT);
+        Graphics2D g = sprite.createGraphics();
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.scale(deviceScale, deviceScale);
+            g.translate(pw / deviceScale / 2, ph / deviceScale / 2);
+            g.setStroke(LABEL_HALO);
+            g.setColor(Color.WHITE);
+            g.draw(outline);
+            g.setColor(LABEL);
+            g.fill(outline);
+        } finally {
+            g.dispose();
+        }
+        return sprite;
+    }
+
+    /**
      * 들어간 지역마다 짧은 이름을 적는다. 글씨 크기는 확대해도 그대로이고, 겹치면 가까운 빈자리로 옮기거나 숨긴다.
-     * 글씨에는 흰 테두리를 둘러 강조·선택 색 위에서도 읽히게 한다.
+     * 자리는 확대 값이 바뀔 때만 다시 정하고(이동만 하면 그대로 옮김), 글씨는 미리 만든 이미지를 붙인다.
      *
      * @param g2 그래픽 컨텍스트
      */
     private void paintLabels(Graphics2D g2) {
-        List<LabelPlacer.Box> boxes = new ArrayList<>();
-        for (Label label : labels) {
-            Point2D center = toScreen(label.region().label());
-            boxes.add(new LabelPlacer.Box(center.getX(), center.getY(), label.w(), label.h()));
+        if (labelBoxesK != k) {
+            placeLabels();
         }
-        LabelPlacer.place(boxes);
-
-        g2.setStroke(LABEL_HALO);
-        AffineTransform base = g2.getTransform();
-        for (int i = 0; i < boxes.size(); i++) {
-            LabelPlacer.Box b = boxes.get(i);
-            if (b.hidden || b.x < -b.w || b.y < -b.h || b.x > getWidth() + b.w || b.y > getHeight() + b.h) {
+        for (int i = 0; i < labelBoxes.size(); i++) {
+            LabelPlacer.Box b = labelBoxes.get(i);
+            double x = b.x + tx;
+            double y = b.y + ty;
+            if (b.hidden || x < -b.w || y < -b.h || x > getWidth() + b.w || y > getHeight() + b.h) {
                 continue;
             }
-            g2.translate(b.x, b.y);
-            g2.setColor(Color.WHITE);
-            g2.draw(labels.get(i).outline());
-            g2.setColor(LABEL);
-            g2.fill(labels.get(i).outline());
-            g2.setTransform(base);
+            BufferedImage sprite = labels.get(i).sprite();
+            double sw = sprite.getWidth() / deviceScale;
+            double sh = sprite.getHeight() / deviceScale;
+            g2.drawImage(sprite, (int) Math.round(x - sw / 2), (int) Math.round(y - sh / 2),
+                    (int) Math.round(sw), (int) Math.round(sh), null);
         }
+    }
+
+    /**
+     * 지금 확대 값으로 이름 자리를 정한다. 겹침은 글씨 사이의 거리로만 정해지므로 (tx, ty)를 빼고 계산한다.
+     */
+    private void placeLabels() {
+        List<LabelPlacer.Box> boxes = new ArrayList<>();
+        for (Label label : labels) {
+            Point2D p = label.region().label();
+            boxes.add(new LabelPlacer.Box(k * p.getX(), k * p.getY(), label.w(), label.h()));
+        }
+        LabelPlacer.place(boxes);
+        labelBoxes = boxes;
+        labelBoxesK = k;
     }
 
     /**

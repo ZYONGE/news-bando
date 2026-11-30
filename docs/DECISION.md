@@ -1,6 +1,6 @@
 # 뉴스반도 현재 결정 사항 (java-swing-version)
 
-> 기준일: 2026-11-26
+> 기준일: 2026-11-30
 > 이 문서는 **`java-swing-version` 브랜치**에서 **지금 유효한 결정만** 담는다. 과거 결정과 변경 이유는 [DECISION_LOG.md](DECISION_LOG.md)에 있다.
 > 웹 버전(Tomcat + 서블릿 + D3)의 결정은 `java-web-version` 브랜치의 DECISION.md를, iOS 앱 버전은 `main` 브랜치를 본다.
 > 결정이 바뀌면 이 문서를 고치고, 같은 변경을 DECISION_LOG.md에 기록한다.
@@ -40,24 +40,25 @@
 - 모든 작업은 저작권·법률에 근거한 범위 안에서 진행한다.
 - 특정 정치색을 드러내지 않는다.
 - 유료 서비스·유료 API·저작권 문제가 있는 API는 쓰지 않는다. 무료·오픈소스만 쓴다.
-- **완전 독립 프로그램** (D-022): 서버의 개입 없이 그 컴퓨터 안에서만 구동한다. 웹 서버, DB 서버, 외부 API 서버 모두 쓰지 않는다. Windows와 macOS는 **배포 방식만 다르고**(`package-windows.ps1` / `package-mac.sh`) 프로그램 코드와 동작은 같다. OS별로 다르게 동작하는 코드를 넣지 않는다
-- **JDBC 필수** (D-022, 채점기준표): DB 연동은 반드시 JDBC(`java.sql`)로 한다. ORM 등 JDBC를 감추는 라이브러리로 바꾸지 않는다. 서버가 필요 없도록 DB는 프로그램 안에서 도는 내장 DB(H2)를 쓴다
+- **이 컴퓨터의 로컬 DB에 의존** (D-024, D-022를 바꿈): 프로그램은 그 PC에 설치된 MySQL(localhost)에 JDBC로 연결한다. 웹 서버·원격 DB·외부 API 서버는 쓰지 않는다. Windows와 macOS는 **배포 방식만 다르고**(`package-windows.ps1` / `package-mac.sh`) 프로그램 코드와 동작은 같다. OS별로 다르게 동작하는 코드를 넣지 않는다
+- **JDBC 필수** (D-022, 채점기준표): DB 연동은 반드시 JDBC(`java.sql`)로 한다. ORM 등 JDBC를 감추는 라이브러리로 바꾸지 않는다. DB는 그 PC의 로컬 MySQL이다 (D-024)
 - **가볍고 빠르게** (D-022): 시작 시간·메모리·배포판 크기를 작게 유지한다. 라이브러리는 꼭 필요한 것만 넣고, 오래 걸리는 일은 백그라운드 스레드에서 해 화면이 멈추지 않게 한다. 기능을 더할 때 무게와 속도에 주는 영향을 함께 본다
 
 ## 2. 개발 규칙
 
 - **코드는 최소한으로, 가장 단순하게, 필요한 것만** 만든다.
 - **Java 파일은 모두 기능별로** 나눈다 (`com/newsbando/<기능>/`).
-- **Java 외의 파일은 종류별로** 나눈다 (`resources/data/`, `resources/data/map/`, `resources/data/news/`, `resources/db/`, `resources/info/`).
+- **Java 외의 파일은 종류별로** 나눈다 (`resources/data/map/`, `resources/db/`, `resources/info/`).
 - **모든 메소드(함수)에 설명 주석을 단다.**
+- **프로그램은 Java와 SQL로만** 만든다. 최소·단순·명확한 분할·정확한 주석·명료한 이름이 절대 규칙이다 (D-024). 프로그램 밖의 개발 도구(지도 가공·배포 스크립트)와 정보 탭 HTML은 예외
 
 ## 3. 프로젝트 범위
 
 - **서비스 핵심**: 지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여준다.
 - **형태**: Swing 데스크톱 프로그램 (실행 JAR 하나, 배포는 Java 실행 환경을 함께 묶은 앱). 웹 서버·브라우저를 쓰지 않는다
-- **실행 범위**: 이 컴퓨터 안에서만 (Swing 프로그램 + 프로그램 안에서 도는 내장 DB H2). 따로 설치할 DB 서버나 접속 정보가 없다
+- **실행 범위**: 이 컴퓨터 안에서만 (Swing 프로그램 + 그 PC에 설치된 MySQL). MySQL 설치와 접속 정보(`secret.properties`)가 필요하다
 - **대상 기기**: PC만
-- **외부 API**: 쓰지 않는다. 외부 뉴스 API, 외부 LLM API 모두 해당
+- **외부 API**: 쓰지 않는다. 외부 뉴스 API, 외부 LLM API 모두 해당 (LLM 요약은 이 PC의 로컬 LLM만)
 
 ## 4. 지도와 화면
 
@@ -139,86 +140,92 @@
 
 ## 5. 뉴스 데이터
 
-- **헤드라인**: 약 2,300개(231개 지역 × 10건), **txt 파일 하나**에 지역별 구역으로 나눠 적는다: `src/main/resources/data/news/headlines.txt` (UTF-8)
-  - 원본은 사용자가 만든 `docs/지역별_뉴스헤드라인.txt`. 지어낸 헤드라인 2,225건 + 실제 기사 제목 85건 (사용자 결정, 2026-11-26)
+- **헤드라인**: 2,310건(231개 지역 × 10건). **SQL 시드 파일 `src/main/resources/db/data.sql`이 원본**이다 (D-024)
+  - 처음 원본은 사용자가 만든 `docs/지역별_뉴스헤드라인.txt`. 지어낸 헤드라인 2,225건 + 실제 기사 제목 85건 (사용자 결정, 2026-11-26)
   - 지어낸 헤드라인: 날짜(2026-11-01~26)·가상 언론사·분야를 임의로 배정
-  - 실제 기사 제목: 언론사·게재일은 원본 출처 그대로, 기사 주소는 줄 위 `# [실제]` 주석에만 둔다 (화면에 링크 없음). 게재일을 확인하지 못한 33건은 날짜를 임의로 넣고 주석에 적는다
+  - 실제 기사 제목: 언론사·게재일은 원본 출처 그대로, 기사 주소는 `headline_source` 테이블에만 둔다 (화면에 링크 없음). 게재일을 확인하지 못한 33건은 날짜를 임의로 넣고 `date_confirmed = FALSE`로 적는다
   - 특례시(수원·고양·용인·화성·창원)는 시 코드에 적는다. 3단계(특례시)로 들어가면 보이고, 그 안의 구를 누르면 구 코드의 헤드라인만 보인다
-- **파일 형식** (사용자 결정, 2026-11-26):
-
-  ```
-  # 주석, 빈 줄은 무시
-  [미분류]
-  2026-11-21 | 한빛신문(가상) | 생활 | 아직 지역을 정하지 않은 헤드라인
-
-  [41111 수원시 장안구]
-  2026-11-20 | 반도일보(가상) | 문화 | 장안구 주민센터에서 가을 음악회 열려
-  ```
-
-  - 구역 머리 `[지역코드 이름]`: 코드는 `regions.csv`의 `code`. 이름은 사람이 읽기 위한 것이라 프로그램은 코드만 본다. 같은 구역이 여러 번 나와도 된다
-  - 헤드라인 한 줄: `날짜 | 언론사 | 분야 | 제목`, 날짜는 `YYYY-MM-DD`. 제목 안의 `|`는 그대로 둔다
-  - `[미분류]` 구역: 지역을 정하지 않은 헤드라인. 화면에 나오지 않고, LLM 분류 스크립트가 지역 구역으로 옮긴다
-  - 잘못된 줄(구역 밖, 없는 지역 코드, 칸 수·날짜 오류)은 건너뛰고 줄 번호를 콘솔(표준 오류)에 남긴다
-- **언론사**: 지어낸 헤드라인은 가상 이름 ("반도일보(가상)", "한빛신문(가상)", "누리일보(가상)", "고을뉴스(가상)"), 실제 기사는 실제 언론사 이름을 출처로 표시. 화면 하단에 "샘플 데이터"와 두 종류의 구분을 표시
-- **분야**: 관광·문화·생활·경제·교통·날씨·교육 7개 (제목 단어로 배정)
-- **흐름**: 프로그램이 시작될 때 txt → Java 리더(`com.newsbando.news.HeadlineReader`)로 읽기 → DB `headline` 테이블을 비우고 다시 넣기 → 화면은 DB에서 조회
-  - txt가 원본이다. 파일을 고치면 다시 빌드해 실행하면 반영된다
-- **정렬**: 날짜 최신순, 같은 날짜는 파일에 적힌 순서
-- **지역 분류**: **로컬 LLM 스크립트 기반**. 스크립트는 `tools/news/`에 두고, `[미분류]` 구역의 줄을 `[지역코드 이름]` 구역으로 옮긴다 (구역이 없으면 새로 만들고, 정하지 못한 줄은 `[미분류]`에 남긴다). 코드는 `regions.csv`에 있는 것만 쓴다. 입출력 규칙은 `tools/news/README.md`. 런타임·모델·언어는 미결정
+- **고치는 법**: `data.sql`의 INSERT 문을 고친 뒤 DB에 다시 설치한다 (`map_layer`를 비우거나 테이블을 지우면 다음 실행 때 `schema.sql`·`data.sql`을 다시 실행)
+- **언론사**: 지어낸 헤드라인은 가상 이름 ("반도일보(가상)", "한빛신문(가상)", "누리일보(가상)", "고을뉴스(가상)", `press_type = fictional`), 실제 기사는 실제 언론사 이름을 출처로 표시(`real`). 화면 하단에 "샘플 데이터"와 두 종류의 구분을 표시
+- **분야**: 관광·문화·생활·경제·교통·날씨·교육 7개 (`category`)
+- **키워드**: 제목에 자주 나오는 낱말 30개(`keyword`)와 그 낱말이 들어간 헤드라인(`headline_keyword`)
+- **정렬**: 날짜 최신순, 같은 날짜는 `id`(원본에 적힌 순서)
+- **지역 한 문장 요약** (D-024, 추후 구현): 로컬 LLM이 지역의 헤드라인을 모아 한 문장으로 요약한다. 결과는 `region_summary`, 쓴 모델은 `llm_model`, 요약에 쓴 헤드라인은 `summary_headline`에 둔다. 테이블만 만들어 두었고 런타임·모델·화면 위치는 미결정
 - 크롤링하지 않는다.
 
-## 6. 프로그램 구조 (D-019)
+## 6. 프로그램 구조 (D-019, D-024)
 
 ### 패키지 (기능별)
 
 | 패키지 | 하는 일 |
 |---|---|
-| `com.newsbando.app` | 프로그램 시작(`NewsBandoApp.main`), 창(`MainFrame`), 시작 불러오기(`StartupWorker`, `LoadingPanel`) |
-| `com.newsbando.db` | DB 연결(`Database`: 내장 DB 파일 열기, 테이블 만들기), 테이블 구조 읽기(`SchemaReader`, ERD용) |
-| `com.newsbando.region` | 지역 목록(`Region`, `RegionReader`: regions.csv), 지역 DB 저장(`RegionDao`) |
-| `com.newsbando.map` | GeoJSON 읽기(`GeoJsonReader`), 지도 데이터(`MapRegion`, `MapLayers`, `MapView`), 지도 그리기와 마우스·키보드 이벤트(`MapPanel`), 이름 겹침 처리(`LabelPlacer`) |
-| `com.newsbando.news` | 헤드라인 읽기(`Headline`, `HeadlineReader`), DB 조회·저장(`NewsDao`), 뉴스 패널(`NewsPanel`), 조회 스레드(`NewsSearchWorker`) |
+| `com.newsbando.app` | 프로그램 시작(`NewsBandoApp.main`), 창(`MainFrame`), 시작 불러오기(`StartupWorker`, `LoadingPanel`), JAR 안 파일 읽기(`Resources`) |
+| `com.newsbando.db` | MySQL 연결과 처음 설치(`Database`: secret.properties 읽기, `schema.sql`·`data.sql` 실행), 테이블 구조 읽기(`SchemaReader`, ERD용) |
+| `com.newsbando.region` | 지역(`Region`), 지역 조회(`RegionDao`), 코드 → 이름·경로(`RegionDirectory`) |
+| `com.newsbando.map` | 레이어 파일 목록 조회(`MapLayerDao`), GeoJSON 읽기(`GeoJsonReader`), 지도 데이터(`MapRegion`, `MapLayers`, `MapView`), 지도 그리기와 마우스·키보드 이벤트(`MapPanel`), 이름 겹침 처리(`LabelPlacer`) |
+| `com.newsbando.news` | 헤드라인(`Headline`), DB 조회(`NewsDao`), 뉴스 패널(`NewsPanel`), 조회 스레드(`NewsSearchWorker`) |
 | `com.newsbando.info` | 정보 탭(`InfoPanel`), ERD 그림(`ErdPanel`) |
 
 ### 스레드 (사용자 결정)
 
-- **시작 불러오기**: `StartupWorker extends SwingWorker` — regions.csv 읽기 → DB 연결·테이블 만들기 → 지역·헤드라인 DB 넣기 → 지도 GeoJSON 4단계 읽기 → 테이블 구조 읽기. 진행률과 지금 하는 일을 불러오기 화면에 보여 준다
+- **시작 불러오기**: `StartupWorker extends SwingWorker` — MySQL 연결 → (처음이면) 테이블·시드 설치 → 지역·분야·지도 레이어 목록 조회 → 지도 GeoJSON 4단계 읽기 → 테이블 구조 읽기. 진행률과 지금 하는 일을 불러오기 화면에 보여 준다
 - **뉴스 조회·검색**: `NewsSearchWorker extends SwingWorker` — 지역 변경·검색·분야 선택 때 DB 조회를 백그라운드에서 한다. 늦게 끝난 이전 조회 결과는 버린다
 - 화면 이동 애니메이션과 휠 멈춤 판단은 `javax.swing.Timer` (화면 스레드에서 돎)
 
-### DB
+### 화면 부하 (D-024)
 
-- **H2 내장 DB(파일 DB) + 순수 JDBC** (사용자 결정, D-021). 프로그램 안에서 함께 돌아 DB 서버 설치·접속 정보가 필요 없다
-- DB 파일은 사용자 홈의 `.newsbando` 폴더(`newsbando.mv.db`)에 생긴다. 없으면 처음 열 때 만들고, 지워도 다음 실행 때 다시 만든다
-- 접속 주소: `jdbc:h2:file:<홈>/.newsbando/newsbando;DATABASE_TO_LOWER=TRUE;DB_CLOSE_DELAY=-1` (테이블·열 이름 소문자, 프로그램이 끝날 때까지 DB를 열어 둠)
-- 뉴스반도를 두 개 띄우면 DB 파일이 잠겨 두 번째 창에 "이미 실행 중" 안내와 "다시 시도" 버튼이 나온다 (H2 오류 90020)
-- **스키마**: `src/main/resources/db/schema.sql`을 프로그램이 시작할 때 실행한다 (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`)
+- 컴퓨터 부하는 최소로, 프레임률은 최대로 한다
+- 움직이지 않을 때는 그리지 않는다 (입력·애니메이션이 있을 때만 다시 그림)
+- 지도 지역 그림은 화면 장치 형식 이미지(`createCompatibleImage`)에 한 번 그려 두고 움직이는 동안 키우고 옮겨 붙인다
+- 지역 이름은 흰 테두리 글씨를 작은 이미지로 미리 그려 붙이고, 겹침 자리는 확대 값이 바뀔 때만 다시 계산한다
+- 애니메이션 프레임 간격은 화면 주사율에 맞춘다 (60Hz 16ms, 120Hz 8ms)
+- 위쪽 배율 표시는 소수 둘째 자리가 바뀔 때만 고친다
+- 뉴스 목록 제목은 HTML 라벨 대신 줄바꿈 글 상자로 그린다
 
-  | 테이블 | 열 |
-  |---|---|
-  | `region` | `code` PK, `name`, `level`(sido/sigungu/gu), `parent_code` FK → `region.code` |
-  | `headline` | `id` PK(자동 증가, `GENERATED BY DEFAULT AS IDENTITY`), `region_code` FK → `region.code`, `news_date`, `press`, `category`, `title`, `file_order` |
+### DB (D-024)
 
-- 시작할 때: `region`은 regions.csv로 넣거나 고치고(upsert, H2 `MERGE INTO … KEY (code)`), `headline`은 비운 뒤 txt의 내용을 다시 넣는다 (한 트랜잭션)
-- 들어간 지역 전체 조회는 `WITH RECURSIVE`로 하위 지역 코드를 모아 조회한다
-- 조회마다 연결을 새로 연다 (스레드끼리 연결을 같이 쓰지 않음)
+- **로컬 MySQL 8 이상 + 순수 JDBC** (사용자 결정). 실행하는 PC에 MySQL이 설치·실행 중이어야 한다
+- 접속 정보: `src/main/resources/secret.properties`(git 제외, UTF-8)의 `db.url`, `db.user`, `db.password`. 예시는 `secret.properties.example`
+  - 주소: `jdbc:mysql://localhost:3306/newsbando?createDatabaseIfNotExist=true&characterEncoding=UTF-8`
+- **처음 설치**: 연결했을 때 `map_layer`에 행이 없으면 `schema.sql`(기존 테이블을 지우고 새로 만듦)과 `data.sql`(시드, 한 트랜잭션)을 실행한다. 문장은 줄 끝 세미콜론으로 나눈다
+- **스키마**: 테이블 14개 (그림 `docs/erd.png`, 정보 탭 ERD)
+
+  | 테이블 | 열 | 관계 |
+  |---|---|---|
+  | `region_level` | `code` PK, `name`, `depth` | |
+  | `data_source` | `id` PK, `name`, `license`, `url` | |
+  | `region` | `code` PK, `name`, `level_code`, `parent_code`, `source_id` | → `region_level`, → `region`(자기 참조), → `data_source` |
+  | `map_layer` | `stage` PK, `name`, `file_name`, `simplify_percent`, `region_level_code` | → `region_level` (0단계는 NULL) |
+  | `press_type` | `code` PK, `name` | |
+  | `press` | `id` PK, `name` UNIQUE, `type_code` | → `press_type` |
+  | `category` | `id` PK, `name` UNIQUE | |
+  | `headline` | `id` PK, `region_code`, `press_id`, `category_id`, `news_date`, `title` | → `region`, → `press`, → `category` |
+  | `headline_source` | `headline_id` PK, `url`, `date_confirmed` | → `headline` (1 : 0..1) |
+  | `keyword` | `id` PK, `word` UNIQUE | |
+  | `headline_keyword` | (`headline_id`, `keyword_id`) PK | `headline` N : M `keyword` |
+  | `llm_model` | `id` PK, `name`, `runtime` | |
+  | `region_summary` | `id` PK, `region_code`, `model_id`, `sentence`, `created_at` | → `region`, → `llm_model` |
+  | `summary_headline` | (`summary_id`, `headline_id`) PK | `region_summary` N : M `headline` |
+
+- 들어간 지역 전체 조회는 `WITH RECURSIVE`로 하위 지역 코드를 모아 `headline`·`press`·`category`를 JOIN해 조회한다
+- 조회마다 연결을 새로 연다 (스레드끼리 연결을 같이 쓰지 않음). 값은 `PreparedStatement`로 넘긴다
 
 ## 7. 기술 스택
 
 | 영역 | 결정 |
 |---|---|
-| 언어 | Java 25 LTS (사용자 결정, D-023) |
+| 언어 | Java 25 LTS (사용자 결정, D-023). 프로그램은 Java와 SQL로만 만든다 (D-024) |
 | 빌드 | Maven, 실행 JAR 하나(`maven-shade-plugin`으로 라이브러리 포함) |
-| 배포 | jpackage (JDK 기본): Java 실행 환경을 필요한 모듈만 줄여 함께 묶은 앱을 zip으로. macOS `tools/dist/package-mac.sh`, Windows `tools/dist/package-windows.ps1` |
+| 배포 | jpackage (JDK 기본): Java 실행 환경을 필요한 모듈만 줄여 함께 묶은 앱을 zip으로. macOS `tools/dist/package-mac.sh`, Windows `tools/dist/package-windows.ps1`. 받는 PC에 MySQL이 있어야 한다 |
 | 화면 | Swing + Java2D, FlatLaf (Apache 2.0) |
 | GeoJSON 읽기 | Gson (Apache 2.0) |
-| DB | H2 Database 2.5 (내장 파일 DB, MPL 2.0 / EPL 1.0). MySQL·Oracle 등 따로 설치하는 DB 서버는 쓰지 않는다 |
-| 지도 데이터 가공 | mapshaper (npx), `tools/map/` 스크립트 |
+| DB | 로컬 MySQL 8 이상 + MySQL Connector/J 9.6 (GPL 2.0 + Universal FOSS Exception, `protobuf-java` 제외) |
+| 지도 데이터 가공 | mapshaper (npx), `tools/map/` 스크립트 (개발 도구, 프로그램 밖) |
 
 ## 8. 실행
 
-- `mvn clean package` → `java -jar target/newsbando.jar`. 미리 설치하거나 설정할 것은 없다 (DB 파일은 처음 실행 때 생김)
-- 배포판: `tools/dist/package-mac.sh [버전]` → `target/dist/NewsBando-<버전>-mac-<arm64|x64>.zip`, Windows에서 `tools\dist\package-windows.ps1 [-Version 버전]` → `target\dist\NewsBando-<버전>-windows-x64.zip`. 받는 컴퓨터에는 Java가 없어도 된다 (빌드한 컴퓨터와 같은 OS·CPU에서만 실행)
+- MySQL을 켜고 사용자·권한을 만든 뒤 `secret.properties`를 적는다 → `mvn clean package` → `java -jar target/newsbando.jar`. 테이블과 시드 데이터는 처음 실행 때 들어간다
+- 배포판: `tools/dist/package-mac.sh [버전]` → `target/dist/NewsBando-<버전>-mac-<arm64|x64>.zip`, Windows에서 `tools\dist\package-windows.ps1 [-Version 버전]` → `target\dist\NewsBando-<버전>-windows-x64.zip`. 받는 컴퓨터에는 Java가 없어도 되지만 MySQL은 있어야 한다. 접속 정보는 빌드할 때 JAR에 들어가므로 받는 PC의 MySQL 계정이 같아야 한다
 
 ## 9. 저장소 공개
 
@@ -232,13 +239,14 @@
 
 | 항목 | 메모 |
 |---|---|
-| **LLM 분류 스크립트 세부** | 로컬 LLM 런타임·모델(예: Ollama, 이 Mac에는 미설치), 스크립트 언어, 실행 시점. 입출력 규칙은 결정됨 (`tools/news/README.md`) |
-| **분류가 애매한 경우** | 지역이 없는 헤드라인, 여러 지역에 걸친 헤드라인. 정해지기 전까지 `[미분류]`에 남긴다 |
+| **지역 한 문장 요약 (로컬 LLM)** | 런타임·모델(예: Ollama, 이 Mac에는 미설치), 요약을 만드는 시점(미리 만들어 DB에 저장 / 볼 때 만들기), 화면에 보일 자리. Java로 로컬 LLM(localhost)을 부른다 (D-024). 테이블은 준비됨 |
+| **헤드라인 지역 분류** | 예전 LLM 분류 스크립트(`tools/news/`)의 입출력(`headlines.txt`)은 D-024로 효력을 잃었다. 새 헤드라인을 넣는 방법이 필요해지면 다시 정한다 |
+| **배포판의 DB 접속 정보** | 지금은 빌드할 때 `secret.properties`가 JAR에 들어간다. 받는 PC마다 계정이 다르면 실행할 때 읽는 방식이 필요하다 |
 | **화면 스타일 참고 이미지** | 사용자가 전달 예정 (색감, 선 두께, 분위기) |
 | 0·1단계 단순화 비율 | 현재 0.05%·0.3% (Claude가 고른 값). 데모를 보며 조정 |
 | 휠 단계 전환 기준 | 현재 기준 화면의 1.3배 이상 확대 / 0.8배 이하 축소. 데모를 보며 조정 |
 | 둥글게 다듬는 정도 | 현재 2회 (`SMOOTH`). 데모를 보며 조정 |
-| 전남광주통합특별시 약칭 | `regions.csv`의 `short_parent`에 임시로 "전남광주" |
+| 전남광주통합특별시 약칭 | `tools/map/regions.csv`의 `short_parent`에 임시로 "전남광주" |
 | 지역 정보 | main 브랜치의 "지역 이름 + 인구·면적(KOSIS)"을 보일지 |
 | 테스트 | JUnit 사용 여부와 범위 |
 | 저장소 공개 범위 | main 브랜치와 같이 미정 |
