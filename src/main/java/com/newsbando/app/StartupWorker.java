@@ -16,13 +16,14 @@ import com.newsbando.map.GeoJsonReader;
 import com.newsbando.map.MapLayerDao;
 import com.newsbando.map.MapLayers;
 import com.newsbando.map.MapRegion;
+import com.newsbando.map.Terrain;
 import com.newsbando.news.NewsDao;
 import com.newsbando.region.RegionDao;
 import com.newsbando.region.RegionDirectory;
 
 /**
  * 프로그램을 시작할 때 오래 걸리는 준비를 백그라운드 스레드에서 한다.
- * MySQL 연결 → (처음이면) 테이블·시드 데이터 설치 → 지역·분야·지도 레이어 목록 조회 → 지도 GeoJSON 4단계 읽기 → ERD용 구조 읽기.
+ * MySQL 연결 → (처음이면) 테이블·시드 데이터 설치 → 지역·분야·지도 레이어 목록 조회 → 지도 GeoJSON 4단계 읽기 → 3D 지형 고도 읽기 → ERD용 구조 읽기.
  * 진행률({@link #setProgress})과 지금 하는 일({@link #publish})을 불러오기 화면에 넘긴다.
  */
 public class StartupWorker extends SwingWorker<StartupWorker.Result, String> {
@@ -33,10 +34,11 @@ public class StartupWorker extends SwingWorker<StartupWorker.Result, String> {
      * @param db         DB 접속 정보
      * @param regions    지역 코드 → 이름 찾아보기
      * @param layers     단계별 지도 레이어
+     * @param terrain    3D 지도의 지형 높이
      * @param tables     ERD용 DB 테이블 구조
      * @param categories 분야 목록
      */
-    public record Result(Database db, RegionDirectory regions, MapLayers layers,
+    public record Result(Database db, RegionDirectory regions, MapLayers layers, Terrain terrain,
                          List<SchemaReader.Table> tables, List<String> categories) {
     }
 
@@ -78,12 +80,14 @@ public class StartupWorker extends SwingWorker<StartupWorker.Result, String> {
             List<String> mapFiles = MapLayerDao.findFileNames(conn);
 
             MapLayers layers = readMapLayers(mapFiles);
+            step(88, "지형 고도와 해안선을 만드는 중…");
+            Terrain terrain = Terrain.load("/data/map/terrain.bin", layers);
 
             step(95, "DB 구조를 읽는 중…");
             List<SchemaReader.Table> tables = SchemaReader.read(conn);
 
             step(100, "준비 완료");
-            return new Result(db, regions, layers, tables, categories);
+            return new Result(db, regions, layers, terrain, tables, categories);
         }
     }
 

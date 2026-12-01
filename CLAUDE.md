@@ -17,12 +17,15 @@
 - **화면 부하는 최소, 프레임률은 최대** (D-024): 움직일 때만 그리고, 무거운 그림은 이미지로 미리 그려 붙인다
 - **이 컴퓨터 안에서만** 동작: Swing 프로그램(실행 JAR) + 로컬 MySQL(`localhost`, DB `newsbando`). 접속 정보는 `secret.properties`
 - Java 25 LTS, Maven(실행 JAR, maven-shade-plugin), JDBC(MySQL Connector/J), Gson, FlatLaf. 배포판은 jpackage(`tools/dist/`)
-- 화면: Swing + Java2D로 GeoJSON 지도를 그림 (메르카토르 투영, `AffineTransform`으로 확대·이동)
+- 화면: **3D 지도** (D-028, D-030, D-031). 라이브러리 없이 순수 Java 렌더러(`map.Terrain`·`Camera`·`TerrainRenderer`)로 고도 지형 메시를 그리고, GeoJSON 지역(메르카토르 투영)을 지형 위에 입힌다(드레이프). 고도는 NOAA ETOPO 2022(CC0)를 `tools/map/TerrainBuilder.java`로 다듬은 `resources/data/map/terrain.bin`. 조작은 Google Maps식: Shift+드래그·Shift+화살표로 기울이기(최대 60°)·회전, 휠 위로 = 확대(D-029). 높이 과장 ×3. 색·테마·레이아웃은 사용자 요청에 따라 다시 구성할 수 있게 한다
 - 스레드: `StartupWorker`(시작 불러오기 + 진행 막대), `NewsSearchWorker`(뉴스 조회·검색), 둘 다 `SwingWorker`
-- **외부 API 사용 안 함** (외부 뉴스 API, 외부 LLM API 모두)
+- **외부 API를 기본으로 부르지 않음**: 뉴스는 피드 파일, LLM 기본값은 로컬. DB·LLM은 연결 설정 창으로 꽂는 플러그 형태로 바꿀 예정 (D-028, 주소 자유·기본 localhost)
+- **외부 데이터는 뉴스 헤드라인뿐**: 별도 폴더(`external-data/news/`, 예정)에 두고 외부 데이터임을 문서·화면에 표시한다 (D-028)
 - DB: 테이블 14개(ERD `docs/erd.png`). `src/main/resources/db/schema.sql`(테이블) + `data.sql`(시드: 헤드라인 2,310건 등)이 원본이고, 처음 연결할 때 `Database.install()`이 넣는다. 화면은 DB에서 조회만 한다
 - 뉴스 데이터: 대부분 지어낸 문장 + 가상 언론사, 일부 실제 기사 제목 + 실제 언론사
-- 로컬 LLM으로 지역 뉴스를 한 문장으로 요약 (추후 구현, 테이블 `llm_model`·`region_summary`·`summary_headline`만 있음)
+- 로컬 LLM(이 Mac의 llama-server + Qwen3-4B, localhost)으로 지역 뉴스를 한 문장으로 요약해 DB에 저장 (D-026, 구현 예정)
+- **셋업 데이터는 내장, 인스턴스 데이터는 DB, 테이블 14개 모두 기능에 쓰기, 시연은 사용자 Mac** (D-026, 구현 예정): 헤드라인 관리(추가·수정·삭제)와 요약 저장은 DB에 쓴다
+- **뉴스 출처는 API를 상정하고 같은 모양의 JSON 피드 파일로 대신함** (D-027, 구현 예정): 프로그램의 "뉴스 가져오기"가 피드를 읽어 DB에 넣는다. 헤드라인마다 출처(`data_source`)를 남긴다
 - 지역: 시·도 → 시·군·구 → (특례시만) 일반구, 북한은 단일 지역
 
 자세한 내용은 아래 문서가 기준이다.
@@ -31,12 +34,12 @@
 |---|---|
 | [docs/DECISION.md](docs/DECISION.md) | **현재 유효한 결정**, 미결정 항목 |
 | [docs/DECISION_LOG.md](docs/DECISION_LOG.md) | 과거 결정과 변경 이유 (추가만 함) |
-| [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md) | 지도 데이터 출처·라이선스·가공 방법 |
+| [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md) | **모든 외부 자료**(지도·고도·뉴스·LLM·라이브러리·참고 문서)의 출처·라이선스, 지도 가공 방법 |
 | [README.md](README.md) | 실행 방법, 디렉토리 구조 |
 
 ## ⚠️ 현재 단계
 
-- 지도 데이터(트랙 1)는 완료. 웹 버전의 지도 동작을 Swing으로 옮겼다 (D-019). 색·선 스타일은 사용자의 참고 이미지를 받은 뒤 맞춘다.
+- 지도 데이터(트랙 1)는 완료. 웹 버전의 지도 동작을 Swing으로 옮겼고 (D-019), 3D 지도로 바꿨다 (D-031). 높이 과장·기울기·조작 감도 등은 데모를 보며 조정한다 (`docs/DECISION.md` 10절). 색·선 스타일은 사용자의 참고 이미지를 받은 뒤 맞춘다.
 - **함부로 코드를 짜지 않는다.** 사용자가 특정 작업을 명시적으로 요청한 경우에만 코드를 작성·수정한다.
   - "어떻게 만들지", "설계해 줘" 같은 요청은 코드가 아니라 문서·설명으로 답한다.
   - 코드가 필요해 보이면 먼저 사용자에게 묻는다.
@@ -74,6 +77,7 @@
 
 - 모든 작업은 저작권·법률에 근거한 범위 안에서 한다.
 - 지어낸 헤드라인은 언론사 이름을 가상으로 만들고 "(가상)"을 붙인다. 실제 기사 제목은 실제 언론사·게재일을 출처로 화면에 보이고 기사 링크는 화면에 넣지 않는다 (D-018). 화면에 "샘플 데이터"를 표시한다. 크롤링하지 않는다.
+- **모든 외부 자료(데이터·모델·라이브러리·참고 문서)는 출처를 밝혀 `docs/DATA_SOURCE.md`에 기록한다** (D-028). 출처를 확인하지 못한 자료는 근거로 쓰지 않는다.
 - 지도 데이터 출처(admdongkor·SGIS, CC BY 4.0 + 공공누리 1유형)를 보고서와 화면 하단에 반드시 표기한다. 문구는 `docs/DATA_SOURCE.md`.
 - 위키백과 문장, 언론사 로고 등 제3자 저작물·상표를 허락 없이 쓰지 않는다.
 
@@ -100,6 +104,7 @@ java -jar target/newsbando.jar                      # 프로그램 실행 (DB �
 tools/dist/package-mac.sh [버전]                    # macOS 배포판 zip (target/dist/, Java 실행 환경 포함)
 tools/map/build-map-data.sh                         # 지도 GeoJSON 다시 만들기 (원본은 tools/map/source/, L0_SIMPLIFY~L3_SIMPLIFY로 단계별 비율 조정)
 python3 -I tools/map/make_regions_csv.py            # tools/map/regions.csv 다시 만들기 (지도 도구용)
+java tools/map/TerrainBuilder.java                  # 3D 지형 고도 terrain.bin 다시 만들기 (원본 ETOPO 타일은 tools/map/source/, Java 25)
 ```
 
 ## 로컬 환경 메모

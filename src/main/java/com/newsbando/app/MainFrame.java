@@ -124,7 +124,7 @@ public class MainFrame extends JFrame {
      */
     private void showMain(StartupWorker.Result result) {
         regions = result.regions();
-        mapPanel = new MapPanel(result.layers());
+        mapPanel = new MapPanel(result.layers(), result.terrain());
         newsPanel = new NewsPanel(new NewsDao(result.db()), regions, result.categories());
 
         JSplitPane split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, mapPanel, newsPanel);

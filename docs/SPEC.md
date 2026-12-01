@@ -30,7 +30,7 @@
 | 한 줄 설명 | 한반도 지도에서 지역을 고르면 그 지역의 뉴스 헤드라인 목록을 보여 주는 PC용 Swing 프로그램 |
 | 형태 | 실행 JAR 하나 (배포판은 Java 실행 환경을 묶은 macOS 앱 / Windows exe, zip) |
 | 실행 범위 | 그 컴퓨터 안에서만: Swing 프로그램 + 그 PC에 설치된 MySQL. 웹 서버·원격 DB·외부 API 없음 |
-| 언어·도구 | Java 25 LTS + SQL, Maven, Swing + Java2D, FlatLaf, Gson, MySQL 8 + JDBC(Connector/J) |
+| 언어·도구 | Java 25 LTS + SQL, Maven, Swing + Java2D + 순수 Java 3D 렌더러, FlatLaf, Gson, MySQL 8 + JDBC(Connector/J) |
 | 규모 | Java 클래스 23개 (패키지 6개), 모든 메서드에 Javadoc. DB 테이블 14개 |
 | 데이터 | 지역 265곳(시·도 → 시·군·구 → 특례시 일반구), 헤드라인 2,310건(샘플), 언론사 38곳, 키워드 30개, 지도 GeoJSON 4단계 |
 
@@ -52,9 +52,9 @@
 
 | 과제 요건 / 평가 항목 | 이 프로그램에서 | 자세히 |
 |---|---|---|
-| Swing GUI | `JFrame` + `CardLayout`(불러오기↔본 화면) + `JTabbedPane`(지도·정보) + `JSplitPane`(지도·뉴스), 직접 그린 지도(`JPanel.paintComponent` + Java2D), 직접 그린 ERD | [4절](#4-화면-구성) |
+| Swing GUI | `JFrame` + `CardLayout`(불러오기↔본 화면) + `JTabbedPane`(지도·정보) + `JSplitPane`(지도·뉴스), 직접 그린 3D 지도(`JPanel.paintComponent` + 순수 Java z-버퍼 렌더러 + Java2D), 직접 그린 ERD | [4절](#4-화면-구성) |
 | 이벤트 처리 | 마우스(누르기·끌기·놓기·움직이기·휠), 키보드(Tab·Enter·Space·Esc), 초점, 크기 변경, 문서 변경(검색어), 선택 상자, `PropertyChangeListener`로 지도 → 창 → 뉴스 패널 연결 | [6절](#6-동작-방식) |
-| 스레드 (필수) | `SwingWorker` 2개(`StartupWorker`, `NewsSearchWorker`) + `javax.swing.Timer` 3종(애니메이션, 휠 멈춤 판단, 검색어 입력 지연) | [7절](#7-스레드) |
+| 스레드 (필수) | `SwingWorker` 2개(`StartupWorker`, `NewsSearchWorker`) + `javax.swing.Timer` 4종(애니메이션, 휠 멈춤 판단, 키 회전 멈춤 판단, 검색어 입력 지연) + 지형 병렬 칠하기(병렬 스트림) | [7절](#7-스레드) |
 | DB 연동 (필수) | 로컬 MySQL + JDBC. 테이블 14개(1:N, N:M, 자기 참조, 1:0..1), SQL 시드 설치(트랜잭션), `WITH RECURSIVE` + JOIN 조회, `PreparedStatement`, `DatabaseMetaData`로 ERD | [8절](#8-db) |
 | 기능 완성도 | 시작 불러오기, 4단계 지도 탐색, 지역별 뉴스, 검색·분야 필터, 정보 탭(출처·기술·ERD), 오류 복구 | [3절](#3-기능-목록) |
 | UI/UX와 사용성 | 진행 막대, 부드러운 이동 애니메이션, 마우스 올림 강조·툴팁, 지역 이름 겹침 처리, 현재 위치 표시, 키보드만으로 조작 가능, 접근성 이름 | [4절](#4-화면-구성) |
@@ -69,6 +69,7 @@
 | F1 | 시작 불러오기 | MySQL에 연결하고(처음이면 테이블·시드 설치) 지역·분야·지도 레이어 목록을 DB에서 읽은 뒤 지도 4단계를 읽는다. 진행 막대와 "지금 하는 일" 문구를 보여 준다 | `StartupWorker`, `LoadingPanel` |
 | F2 | 실패 안내·다시 시도 | 불러오기(또는 화면 만들기)에 실패하면 이유와 해결 방법, "다시 시도" 버튼을 보여 준다. MySQL이 꺼진 경우와 로그인 실패를 따로 안내한다 | `LoadingPanel.describe`, `MainFrame.showStartupError` |
 | F3 | 지도 단계 탐색 | 0 한반도 → 1 대한민국(시·도) → 2 시·도 안(시·군·구) → 3 특례시 안(일반구). 클릭·휠·드래그·키보드로 오간다 | `MapPanel`, `MapView`, `MapLayers` |
+| F3-1 | 3D 지형·기울이기·돌리기 | 한반도를 두께 56px의 판으로 세우고, 윗면 기복을 화면 기준으로 과장(가장 높은 곳 120px)해 로우 폴리 면(약 24px 삼각형, 면마다 음영 하나)으로 그린 뒤 지역 그림을 입힌다. 옆면 위 모서리는 둥글다. 확대·축소해도 같은 모습. Shift+드래그·Shift+화살표로 기울이고(0~60°) 돌린다 (Google Maps와 같음). 단계가 바뀌어도 기울기·방향은 그대로 | `Terrain`, `Camera`, `TerrainRenderer`, `MapPanel` |
 | F4 | 자동 가운데 맞춤 | 휠·드래그를 멈추면 배율과 위치를 보고 들어갈지·나올지·옆 지역으로 옮길지 정해, 그 지역이 화면에 꽉 차도록 0.4초 동안 부드럽게 움직인다 | `MapPanel.settle`, `animateTo` |
 | F5 | 흐린 배경 지역 | 2·3단계에서 들어간 지역 밖의 이웃 지역을 흐리게 보여 주고, 누르면 그 지역으로 바로 옮긴다 | `MapPanel.isContext`, `handleClick` |
 | F6 | 지역 이름·강조·툴팁 | 지역마다 짧은 이름(경기, 수원시 등)을 적고, 겹치면 옆 빈자리로 옮기거나 숨긴다. 마우스를 올리면 강조 + 이름 툴팁 | `LabelPlacer`, `MapPanel.paintLabels`·`paintTooltip` |
@@ -125,7 +126,7 @@
 | 고른 지역 | 진한 주황 |
 | 키보드 초점 | 진한 테두리 + 툴팁 |
 | 지역 이름 | 명암비 4.5:1 이상 진한 회색 + 흰 테두리, 확대해도 글씨 크기 그대로 |
-| 조작 안내 | 아래쪽 반투명 흰 상자: "휠 아래로: 확대 · 위로: 축소 · 드래그: 이동 · 클릭: …" |
+| 조작 안내 | 아래쪽 반투명 흰 상자 두 줄: 마우스("휠 위로: 확대 · … · Shift+드래그: 기울이기·돌리기 · 클릭: …"), 키보드("Tab · Enter · Esc · Shift+화살표") |
 
 ### 4.4 뉴스 패널 (`NewsPanel`)
 
@@ -140,7 +141,7 @@
 ### 4.6 사용성·접근성
 
 - 오래 걸리는 일(시작, 조회) 중에도 화면이 멈추지 않는다.
-- 키보드만으로 모든 지도 조작이 된다: Tab/Shift+Tab 지역 고르기, Enter/Space 들어가기·고르기, Esc 뒤로.
+- 키보드만으로 모든 지도 조작이 된다: Tab/Shift+Tab 지역 고르기, Enter/Space 들어가기·고르기, Esc 뒤로, Shift+화살표 기울이기·돌리기.
 - 검색칸에 글자를 쓰는 중에는 Esc가 지도를 움직이지 않는다. 정보 탭에서도 마찬가지.
 - 주요 구성 요소에 접근성 이름("한반도 지도", "헤드라인 제목 검색", "분야", "헤드라인 목록")을 붙였다.
 - 레티나 화면에서도 선명하도록 화면 배율만큼 큰 이미지에 그린다.
@@ -182,7 +183,11 @@ com.newsbando
 | map | `MapRegion` | record | 지도 지역 한 개(도형, 이름 기준점, 감싸는 사각형) |
 | map | `MapLayers` | record | 단계별 레이어 4개, 하위 지역 여부, 특례시 찾기 |
 | map | `MapView` | record | 지금 단계(0~3, 들어간 시·도, 특례시), 위 단계, 경로 |
-| map | `MapPanel` | `JPanel` | 지도 그리기(캐시·글씨 이미지), 확대·이동, 애니메이션, 마우스·키보드·초점 이벤트 |
+| map | `MapPanel` | `JPanel` | 지도 그리기(드레이프·지형 프레임 캐시, 글씨 이미지), 확대·이동·기울이기·돌리기, 애니메이션, 마우스·키보드·초점 이벤트 |
+| map | `Terrain` | 데이터 | 고도(`terrain.bin`) 읽기, 지도 밖 높이 지우기, 줄인 단계(밉맵), 기복을 화면 px로, 육지 여부, 단계별 해안선 |
+| map | `Coastline` | 데이터 | 레이어에서 한 번만 나오는 경계 선분(해안선)과 바깥 방향 |
+| map | `Camera` | 계산 | 확대·이동 + 기울기·방향 원근 투영, 화면 점 → 땅·지형 위 지점 |
+| map | `TerrainRenderer` | 렌더러 | 메시 만들기, 드레이프 입히기, z-버퍼 삼각형 칠하기(화면 띠별 병렬) |
 | map | `LabelPlacer` | 알고리즘 | 지역 이름 글씨 겹침 피하기 |
 | news | `Headline` | record | 헤드라인 한 개 |
 | news | `NewsDao` | JDBC | 범위·검색어·분야로 조회(언론사·분야 JOIN), 분야 목록 |
@@ -284,11 +289,13 @@ sequenceDiagram
 | 입력 | 처리 메서드 | 동작 |
 |---|---|---|
 | 클릭 (4px 이하 움직임) | `MouseHandler.mouseReleased` → `handleClick` | 하위 지역이 있으면 그 단계로 들어감(`goTo`), 없으면 고름(`select`). 배경 시·군·구 → 그 시·도로, 배경의 다른 특례시 구 → 그 특례시로 |
-| 드래그 | `mousePressed`·`mouseDragged`·`mouseReleased` | 끄는 대로 이동, 놓으면 `settle()` |
-| 휠 / 두 손가락 스크롤 | `mouseWheelMoved` → `zoomAt` | 아래로 = 확대, 위로 = 축소(한 칸 약 1.15배, 마우스 위치 기준). 0.2초 멈추면 `settleTimer` → `settle()` |
+| 드래그 | `mousePressed`·`mouseDragged`·`mouseReleased` | 누른 곳의 땅이 마우스를 따라오게 이동, 놓으면 `settle()` |
+| Shift + 드래그 | 같은 메서드 → `setAngles` | 위아래 1px = 0.4° 기울이기(위로 = 더 기울어짐, 0~60°), 좌우 1px = 0.4° 돌리기. 놓아도 단계를 다시 정하지 않음 |
+| 휠 / 두 손가락 스크롤 | `mouseWheelMoved` → `zoomAt` | 위로 = 확대, 아래로 = 축소(한 칸 약 1.15배, 마우스 위치 기준). 0.2초 멈추면 `settleTimer` → `settle()` |
 | 마우스 움직임 | `mouseMoved` → `updateHover` | 마우스 아래 지역 강조 + 툴팁 (툴팁 부분만 다시 그림) |
 | Tab / Shift+Tab | `onKey` → `moveFocus` | 들어간 지역을 차례로 고름(배경 제외), 끝에서 다음 구성 요소로 |
 | Enter / Space | `onKey` → `handleClick` | 클릭과 같음 |
+| Shift + 화살표 | `onKey` → `turnByKey` | ↑↓ 기울기 ±5°, →← 방향 ±5°. 0.15초 멈추면 `sharpTimer`가 선명하게 다시 그림 |
 | Esc / 뒤로 버튼 | `MainFrame.bindEscape` / `backButton` → `goBack` | 한 단계 위로 |
 | 창 크기 변경 | `componentResized` → `onResize` | 지금 단계를 화면에 다시 맞춤 |
 | 초점 얻기·잃기 | `FocusHandler` | 키보드 초점 테두리 보이기·숨기기 |
@@ -305,25 +312,28 @@ sequenceDiagram
 
 정한 단계로 `goTo` → `animateTo`: `javax.swing.Timer`(15ms 간격)로 0.4초 동안 **화면 가운데의 지도 좌표는 직선으로, 배율은 로그로** 옮기고 cubic ease-in-out을 건다.
 
-### 6.5 그리기와 캐시
+### 6.5 그리기와 캐시 (3D, D-031)
 
-지도 지역 수천 개를 매 프레임 다시 그리면 느리므로 두 겹으로 나눴다.
+지도는 세 겹으로 나눠 무거운 것일수록 덜 자주 그린다.
 
-1. **캐시 이미지** (`renderCache`): 지금 단계의 지역들(배경 → 굵은 상위 테두리 → 채우기 → 얇은 경계)을 화면 배율 크기의 `BufferedImage`에 한 번 그린다. 화면 밖 지역은 건너뛴다.
-2. **매번 그리는 것** (`paintComponent`): 캐시를 지금 `k, tx, ty`에 맞게 키우고 옮겨 붙인 뒤, 강조·선택·초점·이름·툴팁·안내만 위에 그린다.
-3. **이름 글씨 이미지** (`labelSprite`): 흰 테두리를 두른 지역 이름을 단계가 바뀔 때 작은 이미지로 한 번 그려 두고, 매 프레임에는 그 이미지만 붙인다. 겹침 자리(`placeLabels`)는 확대 값이 바뀔 때만 다시 계산하고, 이동만 할 때는 그대로 옮긴다.
+1. **지역 그림(드레이프)** (`updateDrape`·`renderDrape`): 지금 단계의 지역들(배경 → 굵은 상위 테두리 → 채우기 → 얇은 경계)을 지도 좌표 사각형의 `BufferedImage`에 그린다. 단계가 바뀌거나, 보이는 땅을 덮지 못하거나, 해상도가 맞지 않을 때만 다시 그린다. 움직이는 동안은 돌려도 덮이게 가운데 둘레를 넉넉히 그리고 해상도는 절반까지 참는다.
+2. **지형 프레임** (`drawTerrain` → `TerrainRenderer.render`): 보이는 땅에 화면 24px 삼각형 격자를 깔고 꼭짓점 높이(판 두께 56px + 기복, 가장 높은 곳 120px)를 `Camera`로 투영해, 삼각형마다 음영 하나로(로우 폴리) 드레이프 색을 칠한다. 해안선(`Coastline`)을 따라 옆면과 둥근 모서리 4단을 더한다. 모두 z-버퍼로 칠한다. 화면을 32px 띠로 나눠 병렬 스트림으로 칠한다. 카메라·단계·해상도가 마지막 프레임과 같으면 다시 그리지 않는다.
+3. **매번 그리는 것** (`paintComponent`): 지형 프레임을 붙인 뒤 강조·선택·초점(경계를 지형 높이에 올려 투영)·이름·툴팁·안내를 그린다.
+4. **이름 글씨 이미지** (`labelSprite`): 흰 테두리를 두른 지역 이름을 단계가 바뀔 때 작은 이미지로 한 번 그려 두고, 매 프레임에는 그 이미지만 붙인다. 겹침 자리(`placeLabels`)는 카메라가 바뀔 때만 다시 계산한다.
+
+카메라(`Camera`): 화면 = k × (지도 − 가운데)를 방향만큼 돌리고, 화면 가운데를 바라보는 카메라(거리 = 화면 높이 × 1.5)가 기울기만큼 내려가 원근으로 본다. 기울기 0°·방향 0°에서 높이 0인 점은 2D와 같은 자리다. 클릭·마우스 올림(`pickAt`)은 화면 점에서 나온 광선을 가장 높은 산 높이부터 땅까지 48칸으로 나눠 내려가다 처음 지형 아래로 들어간 곳을 반씩 좁혀 찾는다. 휠 확대·드래그 이동은 높이 0인 땅 위 점(`toWorld`)을 기준으로 한다.
 
 부하를 줄이고 프레임률을 높이는 장치 (D-024):
 
-- 캐시·글씨 이미지는 화면 장치와 같은 픽셀 형식(`GraphicsConfiguration.createCompatibleImage`)이라 형식 변환 없이 바로 붙는다.
+- 글씨 이미지는 화면 장치와 같은 픽셀 형식(`GraphicsConfiguration.createCompatibleImage`)이라 형식 변환 없이 바로 붙는다. 드레이프·지형 프레임은 픽셀을 직접 쓰려고 `TYPE_INT_RGB`다.
+- 높이·두께·면 크기가 화면 px라 끝까지 확대해도 산이 카메라보다 높아지지 않는다 (D-032 전에는 확대에 비례해 커져 잘렸다).
 - 애니메이션 프레임 간격은 화면 주사율에 맞춘다(`frameIntervalMs`: 60Hz 16ms, 120Hz 8ms). 그보다 자주 그리면 보이지 않는 프레임만 늘어난다.
 - 움직이지 않으면 그리지 않는다. 마우스가 같은 지역 안에서 움직이면 툴팁 자리만 다시 그린다.
 - 위쪽 배율 표시는 소수 둘째 자리가 바뀔 때만 이벤트를 보낸다(드래그 중에는 보내지 않음).
 - 뉴스 목록 제목은 HTML 라벨 대신 줄바꿈 글 상자(`JTextArea`)로 그려, 300칸을 채울 때 HTML 해석 부하가 없다. 지도 애니메이션과 목록 갱신이 겹쳐도 끊기지 않는다.
 
-- 움직이는 동안(애니메이션·드래그·휠)은 캐시를 늘려 보여 주고, 캐시가 화면을 못 덮을 때만 조금 넓게 다시 그린다.
-- 멈추면 지금 화면에 꼭 맞게 선명하게 다시 그린다.
-- 단계가 바뀔 때(`prepareTransition`): 확대해 들어가면 예전 그림을 키워 보여 주고, 축소·옆 이동이면 출발·도착 화면을 함께 덮는 캐시를 미리 그려 빈 곳이 보이지 않게 한다.
+- 움직이는 동안(애니메이션·드래그·휠·키 회전, `isMoving`)은 지형을 화면 배율 1로 빠르게 그린다.
+- 멈추면 화면 배율(레티나 2)로 선명하게 다시 그린다.
 
 ### 6.6 지역 이름 배치 (`LabelPlacer`)
 
@@ -361,9 +371,10 @@ sequenceDiagram
 | 스레드 | 무엇 | 어디서 | 하는 일 |
 |---|---|---|---|
 | 화면 스레드(EDT) | Swing 기본 | 모든 Swing 구성 요소 | 화면 만들기·그리기·이벤트 처리 |
-| 백그라운드 1 | `StartupWorker extends SwingWorker<Result, String>` | `MainFrame.startLoading` | 파일 읽기, DB 연결·스키마·저장, 지도 읽기, 구조 읽기 |
+| 백그라운드 1 | `StartupWorker extends SwingWorker<Result, String>` | `MainFrame.startLoading` | 파일 읽기, DB 연결·스키마·저장, 지도 읽기, 고도 읽기(`Terrain.load`), 구조 읽기 |
 | 백그라운드 2 | `NewsSearchWorker extends SwingWorker<List<Headline>, Void>` | `NewsPanel.reload` | 헤드라인 DB 조회 (조회마다 새로 실행) |
-| EDT 타이머 | `javax.swing.Timer` × 3 | `MapPanel.animation`, `MapPanel.settleTimer`, `NewsPanel.searchTimer` | 화면 이동 애니메이션(15ms), 휠 멈춤 판단(200ms), 검색어 입력 지연(300ms) |
+| EDT 타이머 | `javax.swing.Timer` × 4 | `MapPanel.animation`, `MapPanel.settleTimer`, `MapPanel.sharpTimer`, `NewsPanel.searchTimer` | 화면 이동 애니메이션(15ms), 휠 멈춤 판단(200ms), 키 회전 멈춤 판단(150ms), 검색어 입력 지연(300ms) |
+| 병렬 칠하기 | 병렬 스트림(ForkJoin 공용 풀) | `TerrainRenderer.rasterize` | 지형 삼각형을 화면 띠별로 나눠 칠함. 화면 스레드가 끝날 때까지 기다리고, 띠마다 픽셀이 겹치지 않아 잠금이 없다. Swing 구성 요소는 건드리지 않는다 |
 
 ### 7.2 스레드 사이 규칙과 그 이유
 
@@ -483,7 +494,7 @@ schema.sql · data.sql (JAR 안) ─ 처음 연결할 때만 ─▶ 로컬 MySQL
 | 불러온 뒤 화면 만들기 실패 | `StartupWorker.done`이 `RuntimeException`을 잡아 실패로 알림, 만들다 만 탭은 지움 | 같은 다시 시도 화면 |
 | 헤드라인 조회 실패 | `NewsSearchWorker` → `NewsPanel.showError` | 목록을 비우고 개수 자리에 "불러오지 못했습니다 + 이유" |
 | 지도를 분할 막대로 끝까지 접음 (너비 0) | `hasArea()` 검사로 그리기·애니메이션 건너뜀 | 다시 펴면 `onResize`가 맞춤 |
-| 움직이는 중 다른 배율 모니터로 창 이동 | 캐시 크기 비교 후 다시 그림 | 흐려지지 않음 |
+| 움직이는 중 다른 배율 모니터로 창 이동 | 지형 프레임 열쇠에 화면 배율이 있어 다시 그림 | 흐려지지 않음 |
 
 ---
 
@@ -507,7 +518,8 @@ java -jar target/newsbando.jar    # 실행 (처음이면 테이블·시드 설�
 | 요구사항 | 클래스 | 메서드 / 내용 |
 |---|---|---|
 | Swing GUI | `app.MainFrame` | `JFrame`, `CardLayout`, `JTabbedPane`, `JSplitPane`, `createTopBar`, `createCredit` |
-| | `map.MapPanel` | `paintComponent`(Java2D, `AffineTransform`, `Path2D`), `renderCache`, `paintLabels`, `paintTooltip` |
+| | `map.MapPanel` | `paintComponent`, `drawTerrain`, `renderDrape`(Java2D, `AffineTransform`, `Path2D`), `projectShape`, `paintLabels`, `paintTooltip` |
+| | `map.TerrainRenderer`, `map.Camera` | `render`(z-버퍼 3D 지형), `project`, `pick` |
 | | `news.NewsPanel` | `JTextField`, `JComboBox`, `JList` + `HeadlineRenderer`(`ListCellRenderer`) |
 | | `info.InfoPanel`, `info.ErdPanel` | `JList` 메뉴 + `JEditorPane`(HTML), ERD 직접 그리기 |
 | | `app.LoadingPanel` | `JProgressBar`, 오류 `JTextArea`, 다시 시도 `JButton` |

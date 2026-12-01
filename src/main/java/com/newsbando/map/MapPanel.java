@@ -1,5 +1,6 @@
 package com.newsbando.map;
 
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
@@ -27,11 +28,15 @@ import java.awt.event.MouseWheelEvent;
 import java.awt.font.FontRenderContext;
 import java.awt.font.GlyphVector;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Path2D;
+import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -46,9 +51,12 @@ import com.newsbando.region.RegionDirectory;
  * 한반도 지도를 그리고 마우스·키보드로 단계를 오가게 하는 패널.
  * <ul>
  *   <li>단계: 0 한반도 → 1 시·도 → 2 시·군·구 → 3 특례시 일반구. 한 화면에는 한 단계의 레이어만 그린다.</li>
- *   <li>휠: 아래로 확대, 위로 축소 / 드래그: 이동. 손을 떼면 배율과 위치로 단계를 정하고 그 지역이 가운데에 꽉 차게 맞춘다.</li>
+ *   <li>휠: 위로 확대, 아래로 축소 (Google Maps와 같음) / 드래그: 이동. 손을 떼면 배율과 위치로 단계를 정하고 그 지역이 가운데에 꽉 차게 맞춘다.</li>
  *   <li>클릭: 하위 지역이 있으면 들어가고, 없으면 그 지역을 고른다(뉴스 목록을 좁힌다).</li>
  *   <li>키보드: Tab·Shift+Tab으로 지역 고르기, Enter·스페이스로 클릭과 같은 동작.</li>
+ *   <li>3D (D-028, D-030, D-032): 두꺼운 판 위에 기복을 과장한 로우 폴리 지형으로 그린다 (높이·두께·면 크기는 화면 px로 일정).
+ *       Shift+위아래 드래그·Shift+위아래 화살표로 기울이고(0~60°), Shift+좌우 드래그·Shift+좌우 화살표로 돌린다 (Google Maps와 같음).
+ *       단계가 바뀌어도 기울기·방향은 그대로다.</li>
  * </ul>
  * 단계가 바뀌면 {@link #PROP_VIEW}, 지역을 고르면 {@link #PROP_SELECTED}, 배율이 바뀌면 {@link #PROP_SCALE}
  * 속성 변경 이벤트를 보낸다.
@@ -62,7 +70,7 @@ public class MapPanel extends JPanel {
     /** 확대·이동할 때 보내는 속성 이름 (값: 1단계 기준 배율 Double) */
     public static final String PROP_SCALE = "scale";
 
-    private static final boolean SCROLL_DOWN_ZOOMS_IN = true;   // false로 바꾸면 휠 방향이 반대
+    private static final boolean SCROLL_DOWN_ZOOMS_IN = false;  // false: 위로 굴리면 확대 (Google Maps와 같음, D-028)
     private static final double ZOOM_IN_STEP = 1.3;             // 기준 배율의 1.3배 이상 키우면 한 단계 들어감
     private static final double ZOOM_OUT_STEP = 0.8;            // 기준 배율의 0.8배 이하로 줄이면 한 단계 나옴
     private static final double FIT_PADDING = 0.9;              // 지역을 화면에 맞출 때 여백
@@ -70,6 +78,12 @@ public class MapPanel extends JPanel {
     private static final int SETTLE_DELAY_MS = 200;             // 휠이 이만큼 멈추면 단계를 정함
     private static final int ANIMATION_MS = 400;                // 화면 맞추기 애니메이션 시간
     private static final int CLICK_DISTANCE = 4;                // 이 거리(px) 이하로 움직이면 드래그가 아닌 클릭
+    private static final double MAX_PITCH = Math.toRadians(60); // 최대 기울기 (D-030 첫 데모 값)
+    private static final double KEY_ANGLE = Math.toRadians(5);  // Shift+화살표 한 번에 기울이기·돌리기 각도
+    private static final double ANGLE_PER_PX = Math.toRadians(0.4);   // Shift+드래그 1px당 각도
+    private static final int SHARP_DELAY_MS = 150;              // 키로 돌린 뒤 이만큼 멈추면 선명하게 다시 그림
+    private static final double FACET_PX = 24;                  // 로우 폴리 면(삼각형) 한 변의 화면 크기 (D-032)
+    private static final int MAX_DRAPE_PIXELS = 6_000_000;      // 지역 그림(드레이프) 최대 픽셀 수 (메모리 약 24MB)
 
     private static final Color SEA = new Color(0xf7f9fb);
     private static final Color REGION_FILL = new Color(0xe8e2d0);
@@ -78,6 +92,7 @@ public class MapPanel extends JPanel {
     private static final Color REGION_SELECTED = new Color(0xd9822b);
     private static final Color CONTEXT_FILL = new Color(0xf3f0e7);
     private static final Color CONTEXT_STROKE = new Color(0xc9c1ad);
+    private static final Color WALL = new Color(0xb5a888);       // 판 옆면·둥근 모서리
     private static final Color LABEL = new Color(0x5e564a);     // 지역 색 위에서 명암비 4.5:1 이상
     private static final Color FOCUS = new Color(0x2b2620);
     private static final Color TOOLTIP_BG = new Color(43, 38, 32, 217);
@@ -88,13 +103,17 @@ public class MapPanel extends JPanel {
     private static final Stroke OUTLINE = new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
     private static final Stroke FOCUS_RING = new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
     private static final Stroke LABEL_HALO = new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
+    private static final int HIGHLIGHT_ALPHA = 200;              // 강조 색 불투명도 (지형 음영이 조금 비침)
     private static final double LABEL_PAD = 3;                   // 글씨 이미지 둘레 여백 (흰 테두리와 글자 삐침 자리)
 
-    private static final String HINT = "휠 아래로: 확대 · 위로: 축소 · 드래그: 이동 · 클릭: 들어가기 / 뉴스 좁히기"
-            + " · 키보드: Tab 지역 고르기, Enter 들어가기, Esc 뒤로";
+    private static final String[] HINT = {
+        "휠 위로: 확대 · 아래로: 축소 · 드래그: 이동 · Shift+드래그: 기울이기(위아래)·돌리기(좌우) · 클릭: 들어가기 / 뉴스 좁히기",
+        "키보드: Tab 지역 고르기 · Enter 들어가기 · Esc 뒤로 · Shift+화살표 기울이기·돌리기"};
 
     private final MapLayers layers;
     private final Set<String> specialCities;
+    private final Terrain terrain;
+    private final TerrainRenderer renderer = new TerrainRenderer();
 
     private MapView view = MapView.KOREA;
     private List<MapRegion> current = List.of();   // 지금 들어간 지역들 (이름을 적고 Tab으로 고르는 대상)
@@ -107,28 +126,36 @@ public class MapPanel extends JPanel {
     private double k = 1;                         // 확대: 화면 좌표 = k × 지도 좌표 + (tx, ty)
     private double tx;
     private double ty;
+    private double pitch;                         // 기울기 (라디안, 0 = 바로 위에서 봄)
+    private double bearing;                       // 방향 (라디안, 북쪽 0에서 시계 방향)
     private boolean placed;                       // 화면 크기를 알고 처음 맞췄으면 true
 
     private Point lastPointer;                    // 마지막 휠 위치 (확대해 들어갈 지역을 찾을 때 씀)
     private Point pressPoint;                     // 마우스를 누른 위치
     private double pressTx;
     private double pressTy;
+    private boolean rotating;                     // Shift를 누르고 시작한 드래그 (기울이기·돌리기)
+    private double pressPitch;
+    private double pressBearing;
     private boolean dragging;
     private final Timer settleTimer;
+    private final Timer sharpTimer;               // 키로 기울이거나 돌린 뒤 멈추면 선명하게 다시 그린다
     private Timer animation;
 
-    // 그리기 캐시: 지역 그림(가장 무거운 부분)을 이미지에 한 번 그려 두고, 움직이는 동안에는 이 이미지를 키우고 옮겨 보여 준다.
-    // 움직임이 멈추면 지금 화면에 맞춰 선명하게 다시 그린다. 강조·이름·툴팁은 이미지 위에 매번 그린다.
-    private BufferedImage cache;                  // 지역 그림 (기기 픽셀 크기)
-    private MapView cacheView;                    // 캐시에 그린 단계
-    private double cacheK;                        // 캐시를 그린 확대·이동 값
-    private double cacheTx;
-    private double cacheTy;
+    // 그리기 캐시 (D-024 화면 부하): 무거운 것부터 차례로 아껴 그린다.
+    // 1) 지역 그림(드레이프): 2D 지도 그림을 지도 좌표 이미지에 그려 두고 지형에 입힌다. 단계가 바뀌거나 범위를 벗어날 때만 다시 그린다.
+    // 2) 지형 프레임: 카메라·단계가 바뀔 때만 다시 그린다. 움직이는 동안에는 낮은 해상도, 멈추면 화면 배율로 선명하게.
+    // 3) 강조·이름·툴팁은 프레임 위에 매번 그린다 (가볍다).
+    private TerrainRenderer.Drape drape;
+    private MapView drapeView;                    // 드레이프에 그린 단계
+    private BufferedImage frame;                  // 마지막으로 그린 지형 프레임
+    private double[] frameKey;                    // 그 프레임의 카메라·단계·해상도 (같으면 다시 그리지 않음)
+    private MapView frameView;
     private double deviceScale = 1;               // 화면 배율 (레티나 2)
     private List<Label> labels = List.of();       // 들어간 지역의 이름 글씨 (단계·화면 배율이 바뀔 때 만든다)
     private double labelScale;                    // 이름 글씨 이미지를 만든 화면 배율
-    private List<LabelPlacer.Box> labelBoxes = List.of();   // 이름 자리 (화면 좌표에서 (tx, ty)를 뺀 값)
-    private double labelBoxesK = Double.NaN;      // 이름 자리를 정한 확대 값 (이동만 하면 자리를 다시 정하지 않는다)
+    private List<LabelPlacer.Box> labelBoxes = List.of();   // 이름 자리 (화면 좌표)
+    private double[] labelKey;                    // 이름 자리를 정한 카메라 (바뀌면 자리를 다시 정한다)
     private double shownScale;                    // 마지막으로 알린 배율 (소수 둘째 자리)
     private Rectangle tooltipBounds;              // 마지막으로 그린 툴팁 자리 (그 부분만 다시 그릴 때 씀)
 
@@ -144,12 +171,14 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 지도 레이어로 패널을 만들고 마우스·키보드·크기 변경 이벤트를 연결한다. 첫 화면은 1단계(대한민국)다.
+     * 지도 레이어와 지형으로 패널을 만들고 마우스·키보드·크기 변경 이벤트를 연결한다. 첫 화면은 1단계(대한민국)다.
      *
-     * @param layers 단계별 지도 레이어
+     * @param layers  단계별 지도 레이어
+     * @param terrain 지형 높이
      */
-    public MapPanel(MapLayers layers) {
+    public MapPanel(MapLayers layers, Terrain terrain) {
         this.layers = layers;
+        this.terrain = terrain;
         this.specialCities = layers.specialCities();
         setBackground(SEA);
         setFocusable(true);
@@ -158,6 +187,8 @@ public class MapPanel extends JPanel {
 
         settleTimer = new Timer(SETTLE_DELAY_MS, e -> settle());
         settleTimer.setRepeats(false);
+        sharpTimer = new Timer(SHARP_DELAY_MS, e -> repaint());
+        sharpTimer.setRepeats(false);
 
         MouseHandler mouseHandler = new MouseHandler();
         addMouseListener(mouseHandler);
@@ -234,33 +265,8 @@ public class MapPanel extends JPanel {
      * @param v 바꿀 단계
      */
     private void goTo(MapView v) {
-        boolean changed = !v.sameAs(view);
         setView(v);
-        double[] target = home(v);
-        if (changed) {
-            prepareTransition(target);
-        }
-        animateTo(target);
-    }
-
-    /**
-     * 단계가 바뀌어 움직이기 전에, 움직이는 동안 보여 줄 캐시를 정한다.
-     * 지금 캐시가 도착 화면을 덮으면(확대해 들어갈 때) 예전 그림을 키워 보여 주고, 도착한 뒤 새 단계를 선명하게 그린다.
-     * 덮지 못하면(축소·옆으로 옮길 때) 지금 화면과 도착 화면을 함께 덮도록 새 단계를 한 번 그려 둔다.
-     *
-     * @param target 도착 확대·이동 값 {k, tx, ty}
-     */
-    private void prepareTransition(double[] target) {
-        if (!hasArea()) {
-            return;
-        }
-        Rectangle2D to = visibleWorld(target);
-        if (cache != null && cacheWorld().contains(to)) {
-            return;
-        }
-        Rectangle2D both = visibleWorld(transform()).createUnion(to);
-        double scale = Math.min(getWidth() / both.getWidth(), getHeight() / both.getHeight());
-        renderCache(centeredOn(scale, both.getCenterX(), both.getCenterY()));
+        animateTo(home(v));
     }
 
     /**
@@ -338,7 +344,7 @@ public class MapPanel extends JPanel {
         Point2D center = worldCenter();
         MapView next = view;
         if (ratio >= ZOOM_IN_STEP) {
-            Point2D point = lastPointer == null ? center : toWorld(lastPointer);
+            Point2D point = lastPointer == null ? center : pickAt(lastPointer);
             MapView child = childAt(next, point);
             while (child != null) {
                 next = child;
@@ -448,13 +454,13 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 화면 좌표 아래에 있는 지금 단계 레이어의 지역을 찾는다.
+     * 화면 좌표 아래에 있는 지금 단계 레이어의 지역을 찾는다. 기울인 화면에서는 그 점에 보이는 지형 위 지점으로 찾는다.
      *
      * @param p 화면 좌표
      * @return 지역, 없으면 null
      */
     private MapRegion regionAt(Point p) {
-        Point2D w = toWorld(p);
+        Point2D w = pickAt(p);
         return layers.layer(view.level()).stream()
                 .filter(r -> contains(r, w))
                 .findFirst().orElse(null);
@@ -511,7 +517,7 @@ public class MapPanel extends JPanel {
      * @return 지도 좌표
      */
     private Point2D worldCenter() {
-        return toWorld(new Point2D.Double(getWidth() / 2.0, getHeight() / 2.0));
+        return new Point2D.Double((getWidth() / 2.0 - tx) / k, (getHeight() / 2.0 - ty) / k);
     }
 
     /**
@@ -529,23 +535,59 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 화면 좌표를 지도 좌표로 바꾼다.
+     * 지금 확대·이동·기울기·방향으로 카메라를 만든다.
+     *
+     * @return 카메라
+     */
+    private Camera camera() {
+        return new Camera(k, tx, ty, pitch, bearing, getWidth(), getHeight());
+    }
+
+    /**
+     * 화면 좌표를 높이 0인 땅의 지도 좌표로 바꾼다 (확대·이동 계산용). 기울기 0°·방향 0°이면 2D와 같다.
      *
      * @param p 화면 좌표
      * @return 지도 좌표
      */
     private Point2D toWorld(Point2D p) {
-        return new Point2D.Double((p.getX() - tx) / k, (p.getY() - ty) / k);
+        return camera().ground(p.getX(), p.getY());
     }
 
     /**
-     * 지도 좌표를 화면 좌표로 바꾼다.
+     * 화면 좌표에 보이는 지형 위 지점의 지도 좌표를 구한다 (클릭·마우스 올림 판정, D-030).
+     *
+     * @param p 화면 좌표
+     * @return 지도 좌표
+     */
+    private Point2D pickAt(Point2D p) {
+        return camera().pick(p.getX(), p.getY(), terrain.maxHeight(),
+                (x, y) -> terrain.isLand(x, y) ? renderer.surfaceHeight(x, y) : 0);
+    }
+
+    /**
+     * 지도 좌표(지형 높이 포함)를 화면 좌표로 바꾼다.
      *
      * @param p 지도 좌표
-     * @return 화면 좌표
+     * @return 화면 좌표, 카메라 뒤에 있으면 null
      */
     private Point2D toScreen(Point2D p) {
-        return new Point2D.Double(k * p.getX() + tx, k * p.getY() + ty);
+        double[] out = new double[3];
+        boolean front = camera().project(p.getX(), p.getY(), renderer.surfaceHeight(p.getX(), p.getY()), out);
+        return front ? new Point2D.Double(out[0], out[1]) : null;
+    }
+
+    /**
+     * 기울기·방향을 바꾼다. 기울기는 0~최대값으로, 방향은 0~360°로 맞춘다.
+     *
+     * @param newPitch   기울기 (라디안)
+     * @param newBearing 방향 (라디안)
+     */
+    private void setAngles(double newPitch, double newBearing) {
+        double full = Math.PI * 2;
+        pitch = Math.max(0, Math.min(MAX_PITCH, newPitch));
+        bearing = ((newBearing % full) + full) % full;
+        updateHover();
+        repaint();
     }
 
     /**
@@ -581,6 +623,7 @@ public class MapPanel extends JPanel {
 
     /**
      * 화면의 한 점을 중심으로 확대·축소한다. 배율은 한반도 전체의 절반부터 1단계의 400배까지로 제한한다.
+     * 그 점 아래의 땅이 그대로 그 점에 남도록 화면 가운데의 지도 좌표를 옮긴다 (기울이거나 돌려도 같다).
      *
      * @param p      중심 화면 좌표
      * @param factor 곱할 배율 (1보다 크면 확대)
@@ -590,7 +633,9 @@ public class MapPanel extends JPanel {
         double maxK = home(MapView.KOREA)[0] * 400;
         double nk = Math.max(minK, Math.min(maxK, k * factor));
         Point2D w = toWorld(p);
-        setTransform(new double[] {nk, p.x - nk * w.getX(), p.y - nk * w.getY()});
+        Point2D c = worldCenter();
+        double r = k / nk;
+        setTransform(centeredOn(nk, w.getX() + (c.getX() - w.getX()) * r, w.getY() + (c.getY() - w.getY()) * r));
     }
 
     /**
@@ -682,7 +727,7 @@ public class MapPanel extends JPanel {
     // ---------------------------------------------------------------- 키보드
 
     /**
-     * 키보드 동작: Tab·Shift+Tab으로 지역 고르기, Enter·스페이스로 클릭과 같은 동작.
+     * 키보드 동작: Tab·Shift+Tab으로 지역 고르기, Enter·스페이스로 클릭과 같은 동작, Shift+화살표로 기울이기·돌리기.
      *
      * @param e 키 이벤트
      */
@@ -699,10 +744,32 @@ public class MapPanel extends JPanel {
                 }
                 e.consume();
             }
+            case KeyEvent.VK_UP, KeyEvent.VK_DOWN, KeyEvent.VK_LEFT, KeyEvent.VK_RIGHT -> {
+                if (e.isShiftDown()) {
+                    turnByKey(e.getKeyCode());
+                    e.consume();
+                }
+            }
             default -> {
                 // 그 밖의 키는 쓰지 않는다 (Esc는 창 전체 단축키)
             }
         }
+    }
+
+    /**
+     * Shift+화살표로 기울이거나 돌린다 (Google Maps와 같음): 위·아래 = 기울기 늘리기·줄이기, 왼쪽·오른쪽 = 방향 돌리기.
+     * 키를 누르고 있는 동안은 거칠게 그리고, 멈추면 선명하게 다시 그린다.
+     *
+     * @param keyCode 화살표 키 코드
+     */
+    private void turnByKey(int keyCode) {
+        switch (keyCode) {
+            case KeyEvent.VK_UP -> setAngles(pitch + KEY_ANGLE, bearing);
+            case KeyEvent.VK_DOWN -> setAngles(pitch - KEY_ANGLE, bearing);
+            case KeyEvent.VK_LEFT -> setAngles(pitch, bearing - KEY_ANGLE);
+            default -> setAngles(pitch, bearing + KEY_ANGLE);
+        }
+        sharpTimer.restart();
     }
 
     /**
@@ -783,11 +850,15 @@ public class MapPanel extends JPanel {
             pressPoint = e.getPoint();
             pressTx = tx;
             pressTy = ty;
+            rotating = e.isShiftDown();
+            pressPitch = pitch;
+            pressBearing = bearing;
             dragging = false;
         }
 
         /**
-         * 누른 채 CLICK_DISTANCE보다 많이 움직이면 지도를 끌어 옮긴다.
+         * 누른 채 CLICK_DISTANCE보다 많이 움직이면 지도를 끌어 옮긴다. 누른 곳의 땅이 마우스를 따라온다.
+         * Shift를 누르고 시작했으면 위아래로 기울이고(위로 끌면 더 기울어짐) 좌우로 돌린다.
          *
          * @param e 마우스 이벤트
          */
@@ -803,8 +874,23 @@ public class MapPanel extends JPanel {
             }
             dragging = true;
             setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
-            tx = pressTx + dx;
-            ty = pressTy + dy;
+            if (rotating) {
+                setAngles(pressPitch - dy * ANGLE_PER_PX, pressBearing + dx * ANGLE_PER_PX);
+                return;
+            }
+            // 누를 때의 화면에서 누른 점과 지금 점 아래의 땅 차이만큼 가운데를 옮긴다 (기울기 0°이면 2D처럼 dx, dy만큼)
+            double nowTx = tx;
+            double nowTy = ty;
+            tx = pressTx;
+            ty = pressTy;
+            Point2D from = toWorld(pressPoint);
+            Point2D to = toWorld(e.getPoint());
+            Point2D c = worldCenter();
+            tx = nowTx;
+            ty = nowTy;
+            double[] t = centeredOn(k, c.getX() + from.getX() - to.getX(), c.getY() + from.getY() - to.getY());
+            tx = t[1];
+            ty = t[2];
             repaint();
         }
 
@@ -822,11 +908,13 @@ public class MapPanel extends JPanel {
             MapRegion region = dragging ? null : regionAt(e.getPoint());
             if (region != null && SwingUtilities.isLeftMouseButton(e)) {
                 handleClick(region);
-            } else {
-                settle();
+            } else if (!(rotating && dragging)) {
+                settle();   // 기울이기·돌리기는 배율·위치를 바꾸지 않으므로 단계를 다시 정하지 않는다
             }
             pressPoint = null;
             dragging = false;
+            rotating = false;
+            repaint();   // 멈췄으니 선명하게 다시 그린다
         }
 
         /**
@@ -883,8 +971,8 @@ public class MapPanel extends JPanel {
     // ---------------------------------------------------------------- 그리기
 
     /**
-     * 지도를 그린다. 지역 그림은 캐시 이미지를 쓰고, 그 위에 강조·이름·툴팁·조작 안내를 그린다.
-     * 움직이는 중(애니메이션·드래그·휠)이면 캐시를 키우고 옮겨 보여 주고, 멈춰 있으면 화면에 꼭 맞는 캐시를 쓴다.
+     * 지도를 그린다. 지형 프레임(지역 그림을 입힌 3D 지형)을 붙이고, 그 위에 강조·이름·툴팁·조작 안내를 그린다.
+     * 움직이는 중(애니메이션·드래그·휠·키)이면 낮은 해상도로 빠르게, 멈춰 있으면 화면 배율로 선명하게 그린다.
      *
      * @param g 그래픽 컨텍스트
      */
@@ -900,8 +988,7 @@ public class MapPanel extends JPanel {
             if (labelScale != deviceScale) {
                 labels = makeLabels(current);   // 다른 배율의 모니터로 옮겼으면 글씨 이미지를 다시 만든다
             }
-            updateCache();
-            drawCache(g2);
+            drawTerrain(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             paintHighlights(g2);
             paintLabels(g2);
@@ -913,50 +1000,93 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 캐시를 새로 그려야 하면 그린다.
-     * 움직이는 중에는 캐시가 화면을 덮지 못할 때만 조금 넓게 다시 그리고, 멈춰 있으면 지금 화면과 다를 때 선명하게 다시 그린다.
+     * 지금 움직이는 중인지 알려 준다 (애니메이션, 드래그, 휠, 키로 돌리기). 움직이는 동안은 거칠고 빠르게 그린다.
+     *
+     * @return 움직이는 중이면 true
      */
-    private void updateCache() {
-        boolean moving = animation != null || dragging || settleTimer.isRunning();
+    private boolean isMoving() {
+        return animation != null || dragging || settleTimer.isRunning() || sharpTimer.isRunning();
+    }
+
+    /**
+     * 지형 프레임을 그린다. 카메라·단계·해상도가 마지막 프레임과 같으면(툴팁만 움직일 때 등) 다시 그리지 않고 붙인다.
+     *
+     * @param g2 그래픽 컨텍스트
+     */
+    private void drawTerrain(Graphics2D g2) {
+        boolean moving = isMoving();
+        double scale = moving ? Math.min(1, deviceScale) : deviceScale;
+        Camera cam = camera();
+        updateDrape(cam, moving);
+        double[] key = {k, tx, ty, pitch, bearing, getWidth(), getHeight(), scale, drape.scale(), drape.x0()};
+        if (frame == null || !Arrays.equals(key, frameKey) || !view.sameAs(frameView)) {
+            frame = renderer.render(cam, terrain, terrain.coast(view.level()), drape, getWidth(), getHeight(), scale,
+                    FACET_PX, SEA.getRGB(), WALL.getRGB());
+            frameKey = key;
+            frameView = view;
+        }
+        if (scale != deviceScale) {
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        }
+        g2.drawImage(frame, 0, 0, getWidth(), getHeight(), null);
+    }
+
+    /**
+     * 지역 그림(드레이프)을 새로 그려야 하면 그린다. 단계가 바뀌었거나, 보이는 땅을 덮지 못하거나, 해상도가 맞지 않을 때다.
+     * 움직이는 중에는 돌려도 덮이게 가운데 둘레를 넉넉히 그리고 해상도는 절반까지 참는다. 멈추면 보이는 범위만 화면 배율에 맞춘다.
+     *
+     * @param cam    카메라
+     * @param moving 움직이는 중이면 true
+     */
+    private void updateDrape(Camera cam, boolean moving) {
+        Rectangle2D need = TerrainRenderer.visibleGround(cam, getWidth(), getHeight());
+        Rectangle2D area;
         if (moving) {
-            // 움직이는 도중 창을 다른 배율의 모니터로 옮겼으면(레티나 ↔ 일반) 캐시 크기가 안 맞으므로 다시 그린다
-            if (cache == null || !cacheWorld().contains(visibleWorld(transform()))
-                    || cache.getWidth() != deviceWidth() || cache.getHeight() != deviceHeight()) {
-                double wide = k / 1.6;   // 조금 넓게 그려 두면 몇 번 더 움직여도 다시 그리지 않는다
-                Point2D c = worldCenter();
-                renderCache(centeredOn(wide, c.getX(), c.getY()));
-            }
-        } else if (cache == null || !view.sameAs(cacheView) || cacheK != k || cacheTx != tx || cacheTy != ty
-                || cache.getWidth() != deviceWidth() || cache.getHeight() != deviceHeight()) {
-            renderCache(transform());
+            Point2D c = worldCenter();
+            double r = 1.3 * Math.max(Math.max(Math.abs(need.getMinX() - c.getX()), Math.abs(need.getMaxX() - c.getX())),
+                    Math.max(Math.abs(need.getMinY() - c.getY()), Math.abs(need.getMaxY() - c.getY())));
+            area = new Rectangle2D.Double(c.getX() - r, c.getY() - r, r * 2, r * 2);
+        } else {
+            double m = Math.max(need.getWidth(), need.getHeight()) * 0.02;
+            area = new Rectangle2D.Double(need.getX() - m, need.getY() - m, need.getWidth() + m * 2, need.getHeight() + m * 2);
+        }
+        double want = Math.min(k * deviceScale, Math.sqrt(MAX_DRAPE_PIXELS / (area.getWidth() * area.getHeight())));
+        boolean stale = drape == null || !view.sameAs(drapeView) || !drape.bounds().contains(need)
+                || (moving ? drape.scale() < want / 2
+                        : Math.abs(drape.scale() / want - 1) > 0.01 || Math.abs(drape.worldPerPx() * k - 1) > 1e-6);
+        if (stale) {
+            renderDrape(area, want);
         }
     }
 
     /**
-     * 지금 단계의 지역 그림을 캐시 이미지에 그린다 (화면 배율만큼 크게 그려 레티나에서도 선명하다).
+     * 지금 단계의 지역 그림을 지도 좌표 사각형에 그린다. 선 굵기는 화면 가운데의 화면 px 기준으로 2D와 같다.
+     * 바다는 투명하게 두고, 해안선 둘레(둥근 모서리 자리)도 투명하게 지워 판 옆면의 둥근 모서리가 보이게 한다.
      *
-     * @param t 캐시를 그릴 확대·이동 값 {k, tx, ty}
+     * @param area  그릴 지도 좌표 범위
+     * @param scale 지도 좌표 1당 픽셀 수
      */
-    private void renderCache(double[] t) {
-        int w = deviceWidth();
-        int h = deviceHeight();
-        if (cache == null || cache.getWidth() != w || cache.getHeight() != h) {
-            cache = compatibleImage(w, h, Transparency.OPAQUE);
-        }
-        Graphics2D g = cache.createGraphics();
+    private void renderDrape(Rectangle2D area, double scale) {
+        int w = Math.max(1, (int) Math.ceil(area.getWidth() * scale));
+        int h = Math.max(1, (int) Math.ceil(area.getHeight() * scale));
+        BufferedImage image = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = image.createGraphics();
         try {
-            g.setColor(SEA);
-            g.fillRect(0, 0, w, h);
-            g.scale(deviceScale, deviceScale);
+            g.scale(scale / k, scale / k);
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            paintRegions(g, new AffineTransform(t[0], 0, 0, t[0], t[1], t[2]), visibleWorld(t));
+            AffineTransform at = new AffineTransform(k, 0, 0, k, -area.getX() * k, -area.getY() * k);
+            paintRegions(g, at, area);
+            // 둥근 모서리 폭만큼 해안선 안쪽을 지운다 (3px 덜 지워 윗면이 모서리 끝을 살짝 덮어 틈이 없게 한다)
+            g.setComposite(AlphaComposite.Clear);
+            g.setStroke(new BasicStroke((float) (Terrain.EDGE_RADIUS_PX - 3) * 2, BasicStroke.CAP_ROUND,
+                    BasicStroke.JOIN_ROUND));   // 둥근 끝: 선분마다 따로 그려도 지우는 폭이 어디서나 같다
+            g.draw(at.createTransformedShape(terrain.coast(view.level()).path));
         } finally {
             g.dispose();
         }
-        cacheView = view;
-        cacheK = t[0];
-        cacheTx = t[1];
-        cacheTy = t[2];
+        int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
+        drape = new TerrainRenderer.Drape(pixels, w, h, area.getX(), area.getY(), scale, 1 / k);
+        drapeView = view;
     }
 
     /**
@@ -977,60 +1107,7 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 캐시 이미지를 지금 확대·이동에 맞게 키우고 옮겨 그린다. 캐시와 지금 값이 같으면 픽셀 그대로 옮긴다.
-     *
-     * @param g2 그래픽 컨텍스트
-     */
-    private void drawCache(Graphics2D g2) {
-        double r = k / cacheK;
-        AffineTransform at = new AffineTransform();
-        at.translate(tx - r * cacheTx, ty - r * cacheTy);
-        at.scale(r / deviceScale, r / deviceScale);
-        if (r != 1) {
-            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        }
-        g2.drawImage(cache, at, null);
-    }
-
-    /**
-     * 캐시가 덮는 지도 좌표 범위.
-     *
-     * @return 지도 좌표의 사각형
-     */
-    private Rectangle2D cacheWorld() {
-        return visibleWorld(new double[] {cacheK, cacheTx, cacheTy});
-    }
-
-    /**
-     * 확대·이동 값으로 화면에 보이는 지도 좌표 범위를 구한다.
-     *
-     * @param t {k, tx, ty}
-     * @return 지도 좌표의 사각형
-     */
-    private Rectangle2D visibleWorld(double[] t) {
-        return new Rectangle2D.Double(-t[1] / t[0], -t[2] / t[0], getWidth() / t[0], getHeight() / t[0]);
-    }
-
-    /**
-     * 캐시 이미지의 가로 픽셀 수 (화면 배율 반영).
-     *
-     * @return 픽셀 수
-     */
-    private int deviceWidth() {
-        return (int) Math.ceil(getWidth() * deviceScale);
-    }
-
-    /**
-     * 캐시 이미지의 세로 픽셀 수 (화면 배율 반영).
-     *
-     * @return 픽셀 수
-     */
-    private int deviceHeight() {
-        return (int) Math.ceil(getHeight() * deviceScale);
-    }
-
-    /**
-     * 지금 단계의 레이어를 그린다 (캐시용). 순서: 흐린 배경 → 들어간 지역의 굵은 선 → 들어간 지역 채우기 → 얇은 경계선.
+     * 지금 단계의 레이어를 그린다 (지역 그림용). 순서: 흐린 배경 → 들어간 지역의 굵은 선 → 들어간 지역 채우기 → 얇은 경계선.
      * 굵은 선의 안쪽 절반은 지역 채우기로 덮여, 상위 지역의 바깥 경계만 굵게 남는다. 화면 밖 지역은 건너뛴다.
      *
      * @param g2      그래픽 컨텍스트
@@ -1069,21 +1146,23 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 마우스 아래 지역·고른 지역의 색과 키보드 초점 테두리를 캐시 위에 그린다 (지역 하나씩이라 가볍다).
+     * 마우스 아래 지역·고른 지역의 색과 키보드 초점 테두리를 지형 위에 그린다 (지역 하나씩이라 가볍다).
+     * 경계를 지형 높이에 올려 투영하고, 산 음영이 비치도록 조금 투명하게 칠한다.
      * 고른 지역 색이 마우스 아래 색보다 먼저다. 흐린 배경 지역은 마우스를 올리면 보통 지역 색이 된다.
      *
      * @param g2 그래픽 컨텍스트
      */
     private void paintHighlights(Graphics2D g2) {
-        AffineTransform at = new AffineTransform(k, 0, 0, k, tx, ty);
+        Camera cam = camera();
         g2.setStroke(THIN);
         for (MapRegion r : new MapRegion[] {hover, selected}) {
             if (r == null || !layers.layer(view.level()).contains(r)) {
                 continue;
             }
             boolean context = isContext(r);
-            Shape s = at.createTransformedShape(r.shape());
-            g2.setColor(r.sameAs(selected) ? REGION_SELECTED : context ? REGION_FILL : REGION_HOVER);
+            Shape s = projectShape(cam, r.shape());
+            Color fill = r.sameAs(selected) ? REGION_SELECTED : context ? REGION_FILL : REGION_HOVER;
+            g2.setColor(new Color(fill.getRed(), fill.getGreen(), fill.getBlue(), HIGHLIGHT_ALPHA));
             g2.fill(s);
             g2.setColor(context ? CONTEXT_STROKE : REGION_STROKE);
             g2.draw(s);
@@ -1092,8 +1171,39 @@ public class MapPanel extends JPanel {
         if (focused != null) {
             g2.setColor(FOCUS);
             g2.setStroke(FOCUS_RING);
-            g2.draw(at.createTransformedShape(focused.shape()));
+            g2.draw(projectShape(cam, focused.shape()));
         }
+    }
+
+    /**
+     * 지역 경계를 지형 높이에 올려 화면에 투영한다. 카메라 뒤로 가는 점은 건너뛴다.
+     *
+     * @param cam   카메라
+     * @param shape 지도 좌표의 도형
+     * @return 화면 좌표의 도형
+     */
+    private Shape projectShape(Camera cam, Shape shape) {
+        Path2D out = new Path2D.Double(Path2D.WIND_EVEN_ODD);
+        double[] c = new double[6];
+        double[] p = new double[3];
+        boolean open = false;
+        for (PathIterator it = shape.getPathIterator(null); !it.isDone(); it.next()) {
+            int type = it.currentSegment(c);
+            if (type == PathIterator.SEG_CLOSE) {
+                if (open) {
+                    out.closePath();
+                }
+                open = false;
+            } else if (cam.project(c[0], c[1], renderer.surfaceHeight(c[0], c[1]), p)) {
+                if (type == PathIterator.SEG_MOVETO || !open) {
+                    out.moveTo(p[0], p[1]);
+                    open = true;
+                } else {
+                    out.lineTo(p[0], p[1]);
+                }
+            }
+        }
+        return out;
     }
 
     /**
@@ -1113,7 +1223,7 @@ public class MapPanel extends JPanel {
             list.add(new Label(r, labelSprite(outline, box.getWidth(), box.getHeight()), box.getWidth(), box.getHeight()));
         }
         labelScale = deviceScale;
-        labelBoxesK = Double.NaN;   // 글씨가 바뀌었으니 자리를 다시 정한다
+        labelKey = null;   // 글씨가 바뀌었으니 자리를 다시 정한다
         return list;
     }
 
@@ -1146,19 +1256,21 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 들어간 지역마다 짧은 이름을 적는다. 글씨 크기는 확대해도 그대로이고, 겹치면 가까운 빈자리로 옮기거나 숨긴다.
-     * 자리는 확대 값이 바뀔 때만 다시 정하고(이동만 하면 그대로 옮김), 글씨는 미리 만든 이미지를 붙인다.
+     * 들어간 지역마다 짧은 이름을 지형 위 자리에 적는다. 글씨 크기는 확대해도 그대로이고, 겹치면 가까운 빈자리로 옮기거나 숨긴다.
+     * 자리는 카메라가 바뀔 때만 다시 정하고, 글씨는 미리 만든 이미지를 붙인다.
      *
      * @param g2 그래픽 컨텍스트
      */
     private void paintLabels(Graphics2D g2) {
-        if (labelBoxesK != k) {
+        double[] key = {k, tx, ty, pitch, bearing, getWidth(), getHeight()};
+        if (!Arrays.equals(key, labelKey)) {
             placeLabels();
+            labelKey = key;
         }
         for (int i = 0; i < labelBoxes.size(); i++) {
             LabelPlacer.Box b = labelBoxes.get(i);
-            double x = b.x + tx;
-            double y = b.y + ty;
+            double x = b.x;
+            double y = b.y;
             if (b.hidden || x < -b.w || y < -b.h || x > getWidth() + b.w || y > getHeight() + b.h) {
                 continue;
             }
@@ -1171,17 +1283,18 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 지금 확대 값으로 이름 자리를 정한다. 겹침은 글씨 사이의 거리로만 정해지므로 (tx, ty)를 빼고 계산한다.
+     * 지금 카메라로 이름 자리를 정한다. 이름 기준점을 지형 높이에 올려 투영한 뒤 겹침을 푼다. 카메라 뒤에 있는 이름은 숨긴다.
      */
     private void placeLabels() {
         List<LabelPlacer.Box> boxes = new ArrayList<>();
         for (Label label : labels) {
-            Point2D p = label.region().label();
-            boxes.add(new LabelPlacer.Box(k * p.getX(), k * p.getY(), label.w(), label.h()));
+            Point2D p = toScreen(label.region().label());
+            LabelPlacer.Box box = new LabelPlacer.Box(p == null ? -1e6 : p.getX(), p == null ? -1e6 : p.getY(),
+                    label.w(), label.h());
+            boxes.add(box);
         }
         LabelPlacer.place(boxes);
         labelBoxes = boxes;
-        labelBoxesK = k;
     }
 
     /**
@@ -1194,7 +1307,7 @@ public class MapPanel extends JPanel {
         Point2D at = mouse;
         if (region == null || at == null) {
             region = focusedRegion();
-            at = region == null ? null : toScreen(region.label());
+            at = region == null ? null : toScreen(region.label());   // 카메라 뒤이면 null
         }
         if (region == null || at == null) {
             tooltipBounds = null;
@@ -1225,20 +1338,25 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 지도 왼쪽 아래에 조작 안내를 적는다.
+     * 지도 왼쪽 아래에 조작 안내를 두 줄(마우스, 키보드)로 적는다.
      *
      * @param g2 그래픽 컨텍스트
      */
     private void paintHint(Graphics2D g2) {
         g2.setFont(getFont().deriveFont(12f));
         FontMetrics fm = g2.getFontMetrics();
-        int w = fm.stringWidth(HINT) + 12;
-        int h = fm.getHeight() + 4;
+        int w = 0;
+        for (String line : HINT) {
+            w = Math.max(w, fm.stringWidth(line) + 12);
+        }
+        int h = fm.getHeight() * HINT.length + 4;
         int y = getHeight() - h - 8;
         g2.setColor(HINT_BG);
         g2.fill(new RoundRectangle2D.Double(12, y, w, h, 8, 8));
         g2.setColor(MUTED);
-        g2.drawString(HINT, 18, y + 2 + fm.getAscent());
+        for (int i = 0; i < HINT.length; i++) {
+            g2.drawString(HINT[i], 18, y + 2 + fm.getAscent() + i * fm.getHeight());
+        }
     }
 
     /**

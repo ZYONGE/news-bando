@@ -27,7 +27,7 @@
 | 영역 | 기술 |
 | --- | --- |
 | 언어 | Java 25 LTS |
-| 화면 | Swing + Java2D, FlatLaf (테마) |
+| 화면 | Swing + Java2D, FlatLaf (테마), 3D 지형은 순수 Java 렌더러 (라이브러리 없음) |
 | DB | 로컬 MySQL 8 이상 + JDBC (MySQL Connector/J 9.6) |
 | 지도 파일 읽기 | Gson (GeoJSON) |
 | 빌드 | Maven, 실행 JAR 하나 (maven-shade-plugin) |
@@ -48,9 +48,12 @@
 
 | 동작 | 결과 |
 | --- | --- |
-| 휠 / 두 손가락 스크롤 아래로 | 확대 → 멈추면 마우스 아래 지역으로 들어가 가운데에 맞춤 |
-| 휠 / 두 손가락 스크롤 위로 | 축소 → 멈추면 위 단계로, 끝까지 줄이면 한반도 전체(0단계) |
+| 휠 / 두 손가락 스크롤 위로 | 확대 → 멈추면 마우스 아래 지역으로 들어가 가운데에 맞춤 |
+| 휠 / 두 손가락 스크롤 아래로 | 축소 → 멈추면 위 단계로, 끝까지 줄이면 한반도 전체(0단계) |
 | 드래그 | 이동 → 놓으면 화면 가운데 지역에 맞춤 (옆 지역으로 옮겼으면 그 지역으로) |
+| Shift + 위아래 드래그 | 3D 기울이기 (위로 끌면 더 기울어짐, 0~60°) |
+| Shift + 좌우 드래그 | 3D 돌리기 (방향, 북쪽 0°에서 시계 방향) |
+| Shift + ↑ ↓ / Shift + ← → | 기울이기 / 돌리기 (한 번에 5°) |
 | 클릭 | 하위 지역이 있으면 그 지역으로 확대, 없으면 그 지역 뉴스로 좁힘 |
 | 뒤로 버튼 / Esc | 한 단계 위로 |
 | Tab · Enter · 스페이스 | 키보드로 지역 고르기 · 들어가기 (마우스 클릭과 같음) |
@@ -61,7 +64,7 @@
 | --- | --- |
 | Swing GUI | `app.MainFrame` (JFrame, JTabbedPane, JSplitPane), `map.MapPanel`, `news.NewsPanel`, `info.InfoPanel`, `app.LoadingPanel` |
 | 이벤트 처리 | `MapPanel.MouseHandler` (`mousePressed`·`mouseDragged`·`mouseReleased`·`mouseMoved`·`mouseWheelMoved`), `MapPanel.onKey`, `MapPanel.FocusHandler`, `MainFrame.showMain` (PropertyChangeListener), `MainFrame.bindEscape` (키 바인딩), `NewsPanel.createHeader` (DocumentListener·ActionListener) |
-| 스레드 | `app.StartupWorker` (SwingWorker: `doInBackground`·`process`·`done`, 진행률 `setProgress`), `news.NewsSearchWorker` (SwingWorker), `NewsPanel.reload` (늦게 끝난 조회 버리기), `MapPanel.animateTo`·`settleTimer` (javax.swing.Timer) |
+| 스레드 | `app.StartupWorker` (SwingWorker: `doInBackground`·`process`·`done`, 진행률 `setProgress`), `news.NewsSearchWorker` (SwingWorker), `NewsPanel.reload` (늦게 끝난 조회 버리기), `MapPanel.animateTo`·`settleTimer`·`sharpTimer` (javax.swing.Timer), `TerrainRenderer.rasterize` (3D 지형 병렬 칠하기) |
 | DB 연동 | `db.Database` (`fromSecretFile`·`open`·`isInstalled`·`install`: 트랜잭션), `news.NewsDao` (`find`: WITH RECURSIVE·JOIN·PreparedStatement, `findCategories`), `region.RegionDao.findAll`, `map.MapLayerDao.findFileNames`, `db.SchemaReader.read` (DatabaseMetaData) |
 
 ## 디렉토리 구조
@@ -76,16 +79,17 @@ news-bando/
 │   │   ├── app/      # 시작점, 창, 시작 불러오기(스레드), 리소스 읽기
 │   │   ├── db/       # MySQL 연결·처음 설치, 테이블 구조 읽기(ERD)
 │   │   ├── region/   # 지역 목록 읽기·DB 저장·이름 찾기
-│   │   ├── map/      # GeoJSON 읽기, 지도 그리기·이벤트, 이름 겹침 처리
+│   │   ├── map/      # GeoJSON·고도 읽기, 3D 지형 그리기(카메라·z-버퍼), 지도 이벤트, 이름 겹침 처리
 │   │   ├── news/     # 헤드라인 읽기·DB 조회, 뉴스 패널, 조회 스레드
 │   │   └── info/     # 정보 탭, ERD 그림
 │   └── resources/
 │       ├── data/map/*.geojson            # 지도 4단계 (peninsula, sido, sigungu, gu)
+│       ├── data/map/terrain.bin          # 3D 지형 고도 (NOAA ETOPO 2022 가공, 30초 간격)
 │       ├── db/schema.sql                 # 테이블 14개 정의
 │       ├── db/data.sql                   # 시드 데이터 (지역·언론사·헤드라인 등)
 │       ├── secret.properties.example     # MySQL 접속 정보 예시 (복사해 secret.properties로)
 │       └── info/                         # 정보 탭 메뉴(sections.txt)·글(*.html)·쓰는 법(README.md)
-├── tools/map/                            # 지도 GeoJSON·regions.csv 생성 스크립트 (개발 도구)
+├── tools/map/                            # 지도 GeoJSON·regions.csv·terrain.bin 생성 도구 (개발 도구)
 ├── tools/dist/                           # 배포판 만들기 (macOS·Windows)
 ├── docs/                                 # 결정 문서, 명세, ERD 그림, 데이터 출처, 헤드라인 원본
 ├── CLAUDE.md
@@ -155,11 +159,12 @@ INSERT INTO headline (id, region_code, press_id, category_id, news_date, title) 
 
 ## 지도 데이터 다시 만들기
 
-원본 파일 두 개를 `tools/map/source/`에 받은 뒤 실행합니다. 받는 주소는 [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md)에 있습니다.
+원본 파일(경계 두 개, 고도 하나)을 `tools/map/source/`에 받은 뒤 실행합니다. 받는 주소는 [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md)에 있습니다.
 
 ```bash
 tools/map/build-map-data.sh                  # src/main/resources/data/map/*.geojson
 python3 -I tools/map/make_regions_csv.py     # tools/map/regions.csv (지도 도구용, data.sql의 region과 같은 목록)
+java tools/map/TerrainBuilder.java           # src/main/resources/data/map/terrain.bin (3D 지형 고도, Java 25)
 ```
 
 단순화 비율은 화면 단계마다 다르며, 환경 변수로 바꿀 수 있습니다. (낮을수록 단순)
