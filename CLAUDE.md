@@ -99,8 +99,9 @@
 ## 명령어
 
 ```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@25      # 빌드·실행은 JDK 25 기준
 mvn clean package                                   # target/newsbando.jar 생성 (라이브러리 포함)
-java -jar target/newsbando.jar                      # 프로그램 실행 (DB 파일은 ~/.newsbando/에 자동 생성)
+"$JAVA_HOME/bin/java" -jar target/newsbando.jar     # 프로그램 실행 (로컬 MySQL과 secret.properties 필요). 기본 java(17)로는 안 됨
 tools/dist/package-mac.sh [버전]                    # macOS 배포판 zip (target/dist/, Java 실행 환경 포함)
 tools/map/build-map-data.sh                         # 지도 GeoJSON 다시 만들기 (원본은 tools/map/source/, L0_SIMPLIFY~L3_SIMPLIFY로 단계별 비율 조정)
 python3 -I tools/map/make_regions_csv.py            # tools/map/regions.csv 다시 만들기 (지도 도구용)

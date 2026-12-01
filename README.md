@@ -34,7 +34,9 @@
 | 배포 | jpackage (Java 실행 환경을 함께 묶은 앱, zip) |
 | 지도 데이터 가공 | mapshaper, Python 스크립트 |
 
-결정 사항과 미결정 항목은 [docs/DECISION.md](docs/DECISION.md), 결정 이력은 [docs/DECISION_LOG.md](docs/DECISION_LOG.md), 지도 데이터 출처는 [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md).
+빌드와 실행은 모두 **JDK 25**(Java 25 LTS)로 합니다.
+
+결정 사항과 미결정 항목은 [docs/DECISION.md](docs/DECISION.md), 결정 이력은 [docs/DECISION_LOG.md](docs/DECISION_LOG.md), DB 구조(ERD, 테이블 14개)는 [docs/erd.png](docs/erd.png), 지도 데이터 출처는 [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md).
 
 ## 기능
 
@@ -102,7 +104,7 @@ news-bando/
 
 | 도구 | 버전 | 비고 |
 | --- | --- | --- |
-| JDK | 25 이상 | 배포판을 만들 때는 jpackage가 들어 있는 JDK |
+| JDK | **25** (Java 25 LTS) | 빌드·실행·배포판 모두 JDK 25. 배포판을 만들 때는 jpackage가 들어 있는 JDK |
 | Maven | 3.9 이상 | macOS: `brew install maven` |
 | MySQL | 8 이상 | macOS: `brew install mysql` 후 `brew services start mysql` |
 | Node.js | 24 이상 | 지도 데이터를 다시 만들 때만 필요 |
@@ -120,10 +122,15 @@ GRANT ALL PRIVILEGES ON newsbando.* TO 'newsbando'@'localhost';
 
 ### 빌드와 실행
 
+JDK 25로 빌드하고 JDK 25의 `java`로 실행합니다. 다른 버전의 `java`(예: 17)로 실행하면 `UnsupportedClassVersionError`가 납니다 (Java 25 클래스 파일, 버전 69).
+
 ```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@25   # macOS(Homebrew) 예. 다른 환경은 JDK 25 설치 경로
 mvn clean package
-java -jar target/newsbando.jar
+"$JAVA_HOME/bin/java" -jar target/newsbando.jar
 ```
+
+Windows(PowerShell)에서는 `$env:JAVA_HOME = "<JDK 25 설치 경로>"`로 지정한 뒤 `mvn clean package`로 빌드하고 `& "$env:JAVA_HOME\bin\java" -jar target\newsbando.jar`로 실행합니다.
 
 - 처음 연결할 때 `newsbando` DB와 테이블 14개를 만들고(`schema.sql`) 시드 데이터를 넣습니다(`data.sql`, 한 트랜잭션). 다음부터는 조회만 합니다.
 - MySQL이 꺼져 있거나 접속 정보가 틀리면 불러오기 화면에 이유와 "다시 시도" 버튼이 나옵니다.

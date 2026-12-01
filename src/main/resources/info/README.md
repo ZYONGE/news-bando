@@ -22,8 +22,9 @@ ERD 그림은 글이 아니라 실행 중인 DB 구조를 읽어 그립니다 (`
 
 ## 반영
 
-고친 뒤 다시 빌드하면 반영됩니다.
+고친 뒤 JDK 25로 다시 빌드하면 반영됩니다.
 
 ```bash
+export JAVA_HOME=/opt/homebrew/opt/openjdk@25   # macOS(Homebrew) 예
 mvn clean package
 ```

@@ -295,6 +295,7 @@
 
 - MySQL을 켜고 사용자·권한을 만든 뒤 `secret.properties`를 적는다 → `mvn clean package` → `java -jar target/newsbando.jar`. 테이블과 시드 데이터는 처음 실행 때 들어간다
 - 배포판: `tools/dist/package-mac.sh [버전]` → `target/dist/NewsBando-<버전>-mac-<arm64|x64>.zip`, Windows에서 `tools\dist\package-windows.ps1 [-Version 버전]` → `target\dist\NewsBando-<버전>-windows-x64.zip`. 받는 컴퓨터에는 Java가 없어도 되지만 MySQL은 있어야 한다. 접속 정보는 빌드할 때 JAR에 들어가므로 받는 PC의 MySQL 계정이 같아야 한다
+- **JDK 25 기준** (D-033): JDK 25로 빌드·실행한다. 다른 버전의 `java`로는 실행되지 않는다 (Java 25 클래스 파일). macOS(Homebrew): `JAVA_HOME=/opt/homebrew/opt/openjdk@25`. 배포판은 JDK 25의 jpackage로 Java 25 실행 환경을 함께 묶는다
 
 ## 9. 저장소 공개
 

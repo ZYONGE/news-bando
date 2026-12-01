@@ -64,3 +64,6 @@ __pycache__/
 # ---------- Map data build (tools/map) ----------
 tools/map/source/
 tools/map/build/
+
+# ---------- devcheck (local diagnostics) ----------
+.devcheck/
