@@ -45,6 +45,7 @@
 | [D-038](#d-038-mac-트랙패드-두-손가락-회전돌리기-두-손가락-위아래기울이기) | 2026-12-02 | Mac 트랙패드: 두 손가락 회전=돌리기, 두 손가락 위아래=기울이기 |
 | [D-039](#d-039-지도-색-연초록연파랑-창-아래-샘플-데이터-문구-빼기) | 2026-12-02 | 지도 색 연초록·연파랑, 창 아래 샘플 데이터 문구 빼기 |
 | [D-040](#d-040-바탕에-위도경도-격자) | 2026-12-02 | 바탕에 위도·경도 격자 |
+| [D-041](#d-041-java-swing-version을-java-swing-windows로-바꾸고-이-컴퓨터에는-mac-브랜치만) | 2026-12-02 | `java-swing-version`을 `java-swing-windows`로 바꾸고 이 컴퓨터에는 Mac 브랜치만 |
 
 ---
 
@@ -722,3 +723,17 @@
   - 간격 4°, 2°, 1° … 0.0625°의 7단계. 화면에서의 간격이 24px보다 좁으면 안 보이고 96px이면 다 보이며, 그 사이는 서서히 진해진다. 그래서 확대·축소할 때 선이 갑자기 생기거나 사라지지 않는다
   - 색 `#9cc3e4`, 불투명도 최대 150/255, 굵기 1px. 격자선은 24마디로 나눠 투영하고 카메라 뒤 마디는 건너뛴다 (`MapPanel.paintGrid`)
 - **확인:** 빌드 성공. 화면 없이 그린 그림(1단계 55° 기울임)에서 격자가 바다면에 기울어 놓이고 육지가 덮는 것을 확인했다. 실제 앱에서 0단계 격자와, 휠로 확대하는 동안 잘게 나뉜 선이 옅게 나타났다가 자리를 잡으면 다시 옅어지는 것을 확인했다
+
+## D-041. java-swing-version을 java-swing-windows로 바꾸고 이 컴퓨터에는 Mac 브랜치만
+
+- **날짜:** 2026-12-02
+- **범위:** `java-swing-mac`, `java-swing-windows` 브랜치
+- **결정 (사용자):** `java-swing-mac`은 사용자의 Mac에 남기고, `java-swing-version`은 `java-swing-windows`로 이름을 바꾸고, Mac에서는 그 파일을 지운다
+- **한 일:**
+  - GitHub에 같은 커밋(`af31083`)으로 `java-swing-windows`를 만들고 `java-swing-version`을 지웠다. 브랜치는 `main`, `java-web-version`, `java-swing-windows`, `java-swing-mac` 네 개
+  - Mac의 `뉴스반도-java-swing-mac` 폴더를 독립 저장소로 만들고, 예전 `뉴스반도-java-swing` 폴더는 휴지통으로 옮겼다
+- **Claude가 정한 세부 (문서):**
+  - 각 브랜치의 문서 기준 브랜치 이름을 그 브랜치 이름으로 바꿨다 (CLAUDE.md, README, DECISION.md, SPEC.md, DATA_SOURCE.md, .gitignore). 이 브랜치에는 사용자 요청으로 같은 날 문서만 옮겼다 (코드는 `af31083`과 같음)
+  - 작업 방식: `java-swing-mac`에서 작업한다. `java-swing-windows`에는 사용자가 요청할 때 macOS 전용 부분(`TrackpadGestures.java`, `MapPanel`의 트랙패드 연결, `pom.xml`의 add-exports·source/target, `package-mac.sh` 실행 옵션, README 트랙패드 줄)을 뺀 공통 변경을 옮긴다. 예전의 "공통 변경은 `java-swing-version`에서 하고 Mac으로 합친다"는 더 쓰지 않는다
+  - 이 기록의 앞선 항목들에 나오는 `java-swing-version`은 그때의 이름 그대로 둔다 (기록은 고치지 않음)
+- **이전 결정과 달라진 점:** D-034 "공통 변경은 `java-swing-version`에서 하고 `java-swing-mac`으로 합친다" → 작업은 `java-swing-mac`에서, Windows용에는 요청 시 옮김

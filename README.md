@@ -7,7 +7,7 @@
 - **Java와 SQL만**: 프로그램은 Java와 SQL로만 만들었습니다.
 - **가볍고 빠르게**: 움직일 때만 그리고, 무거운 그림은 이미지로 미리 그려 붙이며, 오래 걸리는 일은 백그라운드 스레드에서 합니다.
 
-> 이 README는 `java-swing-version` 브랜치 기준입니다. 웹 버전(Tomcat + 서블릿 + D3)은 `java-web-version`, iOS 앱 버전은 `main` 브랜치에 있습니다.
+> 이 README는 `java-swing-windows` 브랜치(Windows용) 기준입니다. 같은 프로그램에 macOS 트랙패드 조작을 더한 Mac용은 `java-swing-mac`, 웹 버전(Tomcat + 서블릿 + D3)은 `java-web-version`, iOS 앱 버전은 `main` 브랜치에 있습니다.
 
 ## 목차
 

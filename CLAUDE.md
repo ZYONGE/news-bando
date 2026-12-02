@@ -2,7 +2,7 @@
 
 이 저장소에서 작업하는 AI 에이전트와 개발자를 위한 프로젝트 설명과 개발 규칙이다.
 
-> 이 문서는 **`java-swing-version` 브랜치** 기준이다. 웹 버전은 `java-web-version`, iOS 앱(React Native) + Spring Boot는 `main` 브랜치이고 규칙도 다르다.
+> 이 문서는 **`java-swing-windows` 브랜치** 기준이다 (Windows용 Swing 버전, 예전 이름 `java-swing-version`). 같은 프로그램에 macOS 트랙패드 조작을 더한 Mac용은 `java-swing-mac`(평소 작업하는 브랜치), 웹 버전은 `java-web-version`, iOS 앱(React Native) + Spring Boot는 `main` 브랜치이고 규칙도 다르다 (D-041).
 
 ## 프로젝트 설명
 
@@ -88,6 +88,7 @@
 ### 5. Git
 
 - 커밋·푸시는 사용자가 요청할 때만 한다.
+- 작업은 평소 `java-swing-mac`에서 하고, 사용자가 요청할 때 공통 변경을 이 브랜치(`java-swing-windows`)로 옮긴다. 옮길 때는 macOS 전용 부분(`TrackpadGestures.java`, `MapPanel`의 트랙패드 연결, `pom.xml`의 add-exports와 source/target, `package-mac.sh`의 실행 옵션, README의 트랙패드 줄)을 빼고 옮긴다 (D-041)
 - 커밋 메시지는 영어로 쓴다.
 - 원격: `https://github.com/ZYONGE/news-bando` (비공개). 공개 범위가 정해지기 전까지 공개로 바꾸지 않는다.
 
