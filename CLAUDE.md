@@ -2,7 +2,7 @@
 
 이 저장소에서 작업하는 AI 에이전트와 개발자를 위한 프로젝트 설명과 개발 규칙이다.
 
-> 이 문서는 **`java-swing-version` 브랜치** 기준이다. 웹 버전은 `java-web-version`, iOS 앱(React Native) + Spring Boot는 `main` 브랜치이고 규칙도 다르다.
+> 이 문서는 **`java-swing-mac` 브랜치** 기준이다 (macOS용 Swing 버전, 이 컴퓨터에서 작업하는 브랜치). 같은 프로그램에서 macOS 트랙패드 코드만 뺀 Windows용은 `java-swing-windows`(GitHub에만 둠), 웹 버전은 `java-web-version`, iOS 앱(React Native) + Spring Boot는 `main` 브랜치이고 규칙도 다르다 (D-041).
 
 ## 프로젝트 설명
 
@@ -68,7 +68,7 @@
 - Swing 화면은 화면 스레드(EDT)에서만 고친다. DB·파일 같은 오래 걸리는 일은 `SwingWorker`로 백그라운드에서 한다.
 - DB 연결은 조회마다 새로 연다 (스레드끼리 `Connection`을 같이 쓰지 않음). SQL 값은 `PreparedStatement`로 넘긴다.
 - 외부 API를 부르지 않는다. 라이브러리는 무료·오픈소스만 쓰고 Maven으로 받아 실행 JAR에 묶는다.
-- 서버가 필요한 구성, JDBC를 감추는 라이브러리, 무거운 라이브러리를 넣지 않는다. OS별로 다르게 동작하는 코드를 넣지 않는다 (OS 차이는 `tools/dist/` 배포 스크립트에만). 기능을 더할 때 시작 시간·메모리·배포판 크기에 주는 영향을 함께 본다 (D-022)
+- 서버가 필요한 구성, JDBC를 감추는 라이브러리, 무거운 라이브러리를 넣지 않는다. OS별로 다르게 동작하는 코드를 넣지 않는다 (OS 차이는 `tools/dist/` 배포 스크립트에만). 예외: 이 브랜치(`java-swing-mac`)의 macOS 트랙패드 조작(`map.TrackpadGestures`, D-034) 기능을 더할 때 시작 시간·메모리·배포판 크기에 주는 영향을 함께 본다 (D-022)
 - 지역 코드(`code`)는 GeoJSON, DB(`region`), `tools/map/regions.csv`에서 모두 같은 값을 쓴다.
 - 비밀 값이 생기면 `src/main/resources/secret.properties`에만 둔다 (`.gitignore` 대상). 절대 커밋하지 않는다. (지금은 MySQL 접속 정보. 예시는 `secret.properties.example`)
 - 변경 후 빌드(`mvn clean package`)해서 확인한다.
@@ -88,6 +88,7 @@
 ### 5. Git
 
 - 커밋·푸시는 사용자가 요청할 때만 한다.
+- 작업은 이 컴퓨터의 `java-swing-mac`에서 한다. `java-swing-windows`는 GitHub에만 있고(커밋 `af31083`에서 멈춤), 사용자가 요청할 때 공통 변경을 옮긴다. 옮길 때는 macOS 전용 부분(`TrackpadGestures.java`, `MapPanel`의 트랙패드 연결, `pom.xml`의 add-exports와 source/target, `package-mac.sh`의 실행 옵션, README의 트랙패드 줄)을 빼고 옮긴다 (D-041)
 - 커밋 메시지는 영어로 쓴다.
 - 원격: `https://github.com/ZYONGE/news-bando` (비공개). 공개 범위가 정해지기 전까지 공개로 바꾸지 않는다.
 

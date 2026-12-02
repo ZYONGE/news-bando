@@ -60,7 +60,7 @@
 
 #### 3. 지도 그리기
 
-- Swing 버전(`java-swing-version`)은 Java2D와 순수 Java 3D 렌더러로 직접 그린다 (외부 그리기 라이브러리 없음, D-031). GeoJSON은 Gson(Apache 2.0)으로 읽는다.
+- Swing 버전(`java-swing-mac`·`java-swing-windows`)은 Java2D와 순수 Java 3D 렌더러로 직접 그린다 (외부 그리기 라이브러리 없음, D-031). GeoJSON은 Gson(Apache 2.0)으로 읽는다.
 - 웹 버전(`java-web-version`)은 D3.js 7.9.0(ISC)을 썼다.
 
 ### 가공 방법

@@ -7,7 +7,7 @@
 - **Java와 SQL만**: 프로그램은 Java와 SQL로만 만들었습니다.
 - **가볍고 빠르게**: 움직일 때만 그리고, 무거운 그림은 이미지로 미리 그려 붙이며, 오래 걸리는 일은 백그라운드 스레드에서 합니다.
 
-> 이 README는 `java-swing-version` 브랜치 기준입니다. 웹 버전(Tomcat + 서블릿 + D3)은 `java-web-version`, iOS 앱 버전은 `main` 브랜치에 있습니다.
+> 이 README는 `java-swing-mac` 브랜치(macOS용, 트랙패드 조작 포함) 기준입니다. 같은 프로그램의 Windows용은 `java-swing-windows`, 웹 버전(Tomcat + 서블릿 + D3)은 `java-web-version`, iOS 앱 버전은 `main` 브랜치에 있습니다.
 
 ## 목차
 
@@ -61,7 +61,7 @@
 | 트랙패드 핀치 (Mac 브랜치) | 확대·축소 → 멈추면 단계를 정해 가운데에 맞춤 |
 | 트랙패드 클릭해 끌기 | 이동 (마우스와 같음) |
 
-> 이 브랜치(`java-swing-mac`)는 macOS 전용이다 (D-034). 트랙패드 핀치·회전에 JDK의 macOS 전용 API `com.apple.eawt.event`를 쓴다. `java -jar`와 배포판은 그대로 실행되고(실행 JAR에 `Add-Exports`가 들어 있음), IDE에서 바로 실행할 때는 VM 옵션에 `--add-exports java.desktop/com.apple.eawt.event=ALL-UNNAMED`를 넣는다. 공통 변경은 `java-swing-version`에서 하고 이 브랜치로 합친다.
+> 이 브랜치(`java-swing-mac`)는 macOS 전용이다 (D-034). 트랙패드 핀치·회전에 JDK의 macOS 전용 API `com.apple.eawt.event`를 쓴다. `java -jar`와 배포판은 그대로 실행되고(실행 JAR에 `Add-Exports`가 들어 있음), IDE에서 바로 실행할 때는 VM 옵션에 `--add-exports java.desktop/com.apple.eawt.event=ALL-UNNAMED`를 넣는다. 작업은 이 브랜치에서 하고, Windows용 `java-swing-windows`에는 요청이 있을 때 트랙패드 부분을 뺀 공통 변경만 옮긴다 (D-041).
 | 클릭 | 하위 지역이 있으면 그 지역으로 확대, 없으면 그 지역 뉴스로 좁힘 |
 | 뒤로 버튼 / Esc | 한 단계 위로 |
 | Tab · Enter · 스페이스 | 키보드로 지역 고르기 · 들어가기 (마우스 클릭과 같음) |
