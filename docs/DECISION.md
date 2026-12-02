@@ -309,7 +309,7 @@
 
 ## 9. 저장소 공개
 
-- 현재 GitHub `ZYONGE/news-bando`는 **비공개(private)**. 공개 범위가 정해지기 전까지 비공개 유지
+- GitHub `ZYONGE/news-bando`는 **공개(public)** (D-046). 비밀 값(`secret.properties`)은 커밋하지 않는다
 
 ---
 
@@ -328,4 +328,3 @@
 | 전남광주통합특별시 약칭 | `tools/map/regions.csv`의 `short_parent`에 임시로 "전남광주" |
 | 지역 정보 | main 브랜치의 "지역 이름 + 인구·면적(KOSIS)"을 보일지 |
 | 테스트 | JUnit 사용 여부와 범위 |
-| 저장소 공개 범위 | main 브랜치와 같이 미정 |

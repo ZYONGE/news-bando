@@ -797,3 +797,10 @@
   - `package-windows.ps1`은 `tools\wix\candle.exe`가 있으면 그 폴더를 PATH 앞에 넣고 설치 파일을 만든다. 없으면 PATH에 설치된 WiX를 쓴다
 - **확인:** `package-windows.ps1 -Version 1.0.0`으로 `NewsBando-1.0.0-windows-x64.zip`(38.3MB)과 설치 파일 `NewsBando-1.0.0.exe`(40.4MB)를 만들었다. 설치 파일과 앱 exe에 한반도 아이콘이 들어간 것, 앱 폴더의 `NewsBando.exe`가 "뉴스반도" 창을 여는 것을 확인했다. 설치 파일을 실제로 설치해 보지는 않았다
 - **알아 둘 점:** 프로젝트가 OneDrive 폴더 안에 있어 OneDrive가 `target` 아래 빈 폴더를 클라우드 자리 표시자(reparse point)로 바꾸면 `mvn clean`이 지우지 못한다. 그때는 PowerShell로 `target`을 지우고 다시 빌드한다
+
+## D-046. GitHub 저장소는 공개
+
+- **날짜:** 2026-12-02
+- **범위:** 저장소 전체
+- **결정 (사용자):** GitHub `ZYONGE/news-bando`를 공개(public)로 둔다. 지금 공개 상태는 의도한 것이다
+- **이전 결정과 달라진 점:** "비공개, 공개 범위가 정해지기 전까지 공개로 바꾸지 않음"(미결정 항목 "저장소 공개 범위") → 공개로 확정. 비밀 값은 여전히 `secret.properties`에만 두고 커밋하지 않는다
