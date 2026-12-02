@@ -55,7 +55,8 @@ public final class Terrain {
     private static final double SHADE_MAX = 1.25;
     private static final int MIN_LEVEL_SIZE = 8;   // 줄인 단계가 이보다 작아지면 그만 줄인다
     /** 해안 거리를 다듬는 상자 평균 반지름 (칸). 격자 모양 거리 변환의 계단이 음영에 지그재그로 보이지 않게 한다 */
-    private static final int COAST_SMOOTH_RADIUS = 3;
+    private static final int COAST_SMOOTH_RADIUS = 6;
+    private static final int COAST_SMOOTH_PASSES = 3;
     /** 카메라가 바라보는 높이를 구할 때 쓰는 거친 높이 단계 (칸 약 14km: 화면 가운데가 옮겨 가도 천천히 바뀐다) */
     private static final int PIVOT_LEVEL = 4;
 
@@ -128,7 +129,7 @@ public final class Terrain {
             }
             boolean[] land = landMask(cols, rows, west, north, cell, layers.gu());
             float[] coast = coastDistance(land, cols, rows, north, cell);
-            for (int i = 0; i < 2; i++) {
+            for (int i = 0; i < COAST_SMOOTH_PASSES; i++) {
                 coast = blur(coast, cols, rows, COAST_SMOOTH_RADIUS);
             }
             for (int i = 0; i < meters.length; i++) {
@@ -432,6 +433,74 @@ public final class Terrain {
      */
     double maxRelief() {
         return Math.max(maxHeight - thickness(), thickness() * 0.1);
+    }
+
+    /**
+     * 높이 단계의 열 수.
+     *
+     * @param level 높이 단계
+     * @return 열 수
+     */
+    int cols(int level) {
+        return levels.get(level).cols();
+    }
+
+    /**
+     * 높이 단계의 행 수.
+     *
+     * @param level 높이 단계
+     * @return 행 수
+     */
+    int rows(int level) {
+        return levels.get(level).rows();
+    }
+
+    /**
+     * 높이 단계의 열 가운데 지도 좌표 x.
+     *
+     * @param col   열
+     * @param level 높이 단계
+     * @return 지도 좌표 x
+     */
+    double cellX(int col, int level) {
+        return Math.toRadians(west + (col + 0.5) * levels.get(level).cell());
+    }
+
+    /**
+     * 높이 단계의 행 가운데 지도 좌표 y.
+     *
+     * @param row   행
+     * @param level 높이 단계
+     * @return 지도 좌표 y
+     */
+    double cellY(int row, int level) {
+        return GeoJsonReader.project(0, north - (row + 0.5) * levels.get(level).cell()).getY();
+    }
+
+    /**
+     * 높이 단계의 칸 하나의 모형 높이.
+     *
+     * @param col   열
+     * @param row   행
+     * @param level 높이 단계
+     * @return 높이 (지도 좌표)
+     */
+    double cellHeight(int col, int row, int level) {
+        Grid g = levels.get(level);
+        return g.height()[row * g.cols() + col];
+    }
+
+    /**
+     * 높이 단계의 칸 하나의 음영.
+     *
+     * @param col   열
+     * @param row   행
+     * @param level 높이 단계
+     * @return 색에 곱할 값
+     */
+    double cellShade(int col, int row, int level) {
+        Grid g = levels.get(level);
+        return g.shade()[row * g.cols() + col];
     }
 
     /**

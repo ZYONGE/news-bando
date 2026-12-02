@@ -17,7 +17,7 @@
 - **화면 부하는 최소, 프레임률은 최대** (D-024): 움직일 때만 그리고, 무거운 그림은 이미지로 미리 그려 붙인다
 - **이 컴퓨터 안에서만** 동작: Swing 프로그램(실행 JAR) + 로컬 MySQL(`localhost`, DB `newsbando`). 접속 정보는 `secret.properties`
 - Java 25 LTS, Maven(실행 JAR, maven-shade-plugin), JDBC(MySQL Connector/J), Gson, FlatLaf. 배포판은 jpackage(`tools/dist/`)
-- 화면: **3D 지도** (D-028, D-030, D-031). 라이브러리 없이 순수 Java 렌더러(`map.Terrain`·`Camera`·`TerrainRenderer`)로 고도 지형 메시를 그리고, GeoJSON 지역(메르카토르 투영)을 지형 위에 입힌다(드레이프). 고도는 NOAA ETOPO 2022(CC0)를 `tools/map/TerrainBuilder.java`로 다듬은 `resources/data/map/terrain.bin`. 조작은 Google Maps식: Shift+드래그·Shift+화살표로 기울이기(최대 60°)·회전, 휠 위로 = 확대(D-029). 모형은 고정된 덩어리 하나: 동고서저의 큰 흐름만 30배 과장, 해안에서 둥글게 솟고 섬은 둥근 언덕, 독도 포함(D-034). macOS 트랙패드 조작은 `java-swing-mac` 브랜치에만 있다(D-034). 색·테마·레이아웃은 사용자 요청에 따라 다시 구성할 수 있게 한다
+- 화면: **3D 지도** (D-028, D-030, D-031). 라이브러리 없이 순수 Java 렌더러(`map.Terrain`·`Camera`·`TerrainRenderer`)로 고도 지형 메시를 그리고, GeoJSON 지역(메르카토르 투영)은 프레임마다 모형 위로 투영해 화면 해상도로 그린다. 모형은 시작할 때 한 번 만들고 카메라만 움직인다(D-036). 고도는 NOAA ETOPO 2022(CC0)를 `tools/map/TerrainBuilder.java`로 다듬은 `resources/data/map/terrain.bin`. 조작은 Google Maps식: Shift+드래그·Shift+화살표로 기울이기(최대 60°)·회전, 휠 위로 = 확대(D-029). 모형은 고정된 덩어리 하나: 동고서저의 큰 흐름만 30배 과장, 해안에서 둥글게 솟고 섬은 둥근 언덕, 독도 포함(D-034). macOS 트랙패드 조작은 `java-swing-mac` 브랜치에만 있다(D-034). 색·테마·레이아웃은 사용자 요청에 따라 다시 구성할 수 있게 한다
 - 스레드: `StartupWorker`(시작 불러오기 + 진행 막대), `NewsSearchWorker`(뉴스 조회·검색), 둘 다 `SwingWorker`
 - **외부 API를 기본으로 부르지 않음**: 뉴스는 피드 파일, LLM 기본값은 로컬. DB·LLM은 연결 설정 창으로 꽂는 플러그 형태로 바꿀 예정 (D-028, 주소 자유·기본 localhost)
 - **외부 데이터는 뉴스 헤드라인뿐**: 별도 폴더(`external-data/news/`, 예정)에 두고 외부 데이터임을 문서·화면에 표시한다 (D-028)

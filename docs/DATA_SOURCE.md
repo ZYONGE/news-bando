@@ -169,6 +169,7 @@ Maven Central에서 받아 실행 JAR에 묶는다 (`pom.xml`).
 | 문서 | 주소 | 확인일 | 참고한 내용 |
 |---|---|---|---|
 | Google Maps JavaScript API, "벡터 지도 기능" (Google for Developers, 문서 CC BY 4.0, 최종 업데이트 2026-11-10) | https://developers.google.com/maps/documentation/javascript/vector-map?hl=ko | 2026-12-01 | 기울기·회전 조작: Shift + 위아래 드래그 = 기울기, Shift + 좌우 드래그 = 방향, Shift + 화살표 키도 같음. 기울기는 바로 아래(0°)부터, 방향은 북쪽 0°에서 시계 방향 (D-028) |
+| Google Maps JavaScript API, "지도 상호작용 컨트롤" (gestureHandling, Google for Developers) | https://developers.google.com/maps/documentation/javascript/interaction | 2026-12-02 | 기본 동작은 스크롤 이벤트에 반응해 지도가 확대됨 → Mac 브랜치 두 손가락 스크롤 = 확대·축소 (D-035). 트랙패드 핀치·두 손가락 회전은 적혀 있지 않음 |
 
 - 카카오맵의 3D 조작 방식은 공식 문서를 찾지 못해 근거로 쓰지 않았다 (2026-12-01)
 

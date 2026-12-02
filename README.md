@@ -70,7 +70,7 @@
 | --- | --- |
 | Swing GUI | `app.MainFrame` (JFrame, JTabbedPane, JSplitPane), `map.MapPanel`, `news.NewsPanel`, `info.InfoPanel`, `app.LoadingPanel` |
 | 이벤트 처리 | `MapPanel.MouseHandler` (`mousePressed`·`mouseDragged`·`mouseReleased`·`mouseMoved`·`mouseWheelMoved`), `MapPanel.onKey`, `MapPanel.FocusHandler`, `MainFrame.showMain` (PropertyChangeListener), `MainFrame.bindEscape` (키 바인딩), `NewsPanel.createHeader` (DocumentListener·ActionListener) |
-| 스레드 | `app.StartupWorker` (SwingWorker: `doInBackground`·`process`·`done`, 진행률 `setProgress`), `news.NewsSearchWorker` (SwingWorker), `NewsPanel.reload` (늦게 끝난 조회 버리기), `MapPanel.animateTo`·`settleTimer`·`sharpTimer` (javax.swing.Timer), `TerrainRenderer.rasterize` (3D 지형 병렬 칠하기) |
+| 스레드 | `app.StartupWorker` (SwingWorker: `doInBackground`·`process`·`done`, 진행률 `setProgress`), `news.NewsSearchWorker` (SwingWorker), `NewsPanel.reload` (늦게 끝난 조회 버리기), `MapPanel.animateTo`·`settleTimer` (javax.swing.Timer), `TerrainRenderer.rasterize` (3D 지형 병렬 칠하기) |
 | DB 연동 | `db.Database` (`fromSecretFile`·`open`·`isInstalled`·`install`: 트랜잭션), `news.NewsDao` (`find`: WITH RECURSIVE·JOIN·PreparedStatement, `findCategories`), `region.RegionDao.findAll`, `map.MapLayerDao.findFileNames`, `db.SchemaReader.read` (DatabaseMetaData) |
 
 ## 디렉토리 구조
