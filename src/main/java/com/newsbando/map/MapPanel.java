@@ -1013,8 +1013,11 @@ public class MapPanel extends JPanel {
         double[] key = {k, tx, ty, pitch, bearing, getWidth(), getHeight(), deviceScale};
         if (frame == null || !Arrays.equals(key, frameKey) || !view.sameAs(frameView)) {
             Camera cam = camera();
-            renderRegions(cam);
-            frame = renderer.render(cam, regionImage, deviceScale, SEA.getRGB());
+            int w = Math.max(1, (int) Math.ceil(getWidth() * deviceScale));
+            int h = Math.max(1, (int) Math.ceil(getHeight() * deviceScale));
+            renderer.shade(cam, w, h, deviceScale);   // 먼저 칠해 둔 깊이로 지역 경계선의 가려진 부분을 뺀다
+            renderRegions(cam, w, h);
+            frame = renderer.compose(regionImage, SEA.getRGB());
             frameKey = key;
             frameView = view;
         }
@@ -1026,10 +1029,10 @@ public class MapPanel extends JPanel {
      * 화면 해상도로 그려 경계선이 선명하다. 바다는 투명하게 둔다 (렌더러가 바다 색으로 칠한다).
      *
      * @param cam 카메라
+     * @param w   이미지 너비 (픽셀)
+     * @param h   이미지 높이 (픽셀)
      */
-    private void renderRegions(Camera cam) {
-        int w = Math.max(1, (int) Math.ceil(getWidth() * deviceScale));
-        int h = Math.max(1, (int) Math.ceil(getHeight() * deviceScale));
+    private void renderRegions(Camera cam, int w, int h) {
         if (regionImage == null || regionImage.getWidth() != w || regionImage.getHeight() != h) {
             regionImage = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
         }
@@ -1145,30 +1148,30 @@ public class MapPanel extends JPanel {
         g2.setStroke(THIN);
         for (MapRegion r : layers.layer(view.level())) {
             if (isContext(r) && r.bounds().intersects(visible)) {
-                Shape s = projectShape(cam, r.shape());
                 g2.setColor(CONTEXT_FILL);
-                g2.fill(s);
+                g2.fill(projectShape(cam, r.shape(), false));
                 g2.setColor(CONTEXT_STROKE);
-                g2.draw(s);
+                g2.draw(projectShape(cam, r.shape(), true));
             }
         }
 
         List<MapRegion> shown = current.stream().filter(r -> r.bounds().intersects(visible)).toList();
-        List<Shape> shapes = shown.stream().map(r -> projectShape(cam, r.shape())).toList();
+        List<Shape> fills = shown.stream().map(r -> projectShape(cam, r.shape(), false)).toList();
+        List<Shape> lines = shown.stream().map(r -> projectShape(cam, r.shape(), true)).toList();
         g2.setColor(REGION_STROKE);
         g2.setStroke(OUTLINE);
         for (int i = 0; i < shown.size(); i++) {
             // 1단계부터는 북한을 뺀 지역들만 굵은 선으로 감싼다 (0단계는 한반도 전체)
             if (view.level() == 0 || !MapLayers.NORTH.equals(shown.get(i).code())) {
-                g2.draw(shapes.get(i));
+                g2.draw(lines.get(i));
             }
         }
         g2.setStroke(THIN);
-        for (Shape s : shapes) {
+        for (int i = 0; i < shown.size(); i++) {
             g2.setColor(REGION_FILL);
-            g2.fill(s);
+            g2.fill(fills.get(i));
             g2.setColor(REGION_STROKE);
-            g2.draw(s);
+            g2.draw(lines.get(i));
         }
     }
 
@@ -1187,50 +1190,130 @@ public class MapPanel extends JPanel {
                 continue;
             }
             boolean context = isContext(r);
-            Shape s = projectShape(cam, r.shape());
             Color fill = r.sameAs(selected) ? REGION_SELECTED : context ? REGION_FILL : REGION_HOVER;
             g2.setColor(new Color(fill.getRed(), fill.getGreen(), fill.getBlue(), HIGHLIGHT_ALPHA));
-            g2.fill(s);
+            g2.fill(projectShape(cam, r.shape(), false));
             g2.setColor(context ? CONTEXT_STROKE : REGION_STROKE);
-            g2.draw(s);
+            g2.draw(projectShape(cam, r.shape(), true));
         }
         MapRegion focused = focusedRegion();
         if (focused != null) {
             g2.setColor(FOCUS);
             g2.setStroke(FOCUS_RING);
-            g2.draw(projectShape(cam, focused.shape()));
+            g2.draw(projectShape(cam, focused.shape(), true));
         }
     }
 
     /**
-     * 지역 경계를 지형 높이에 올려 화면에 투영한다. 카메라 뒤로 가는 점은 건너뛴다.
+     * 지역 경계를 모형 겉면에 올려 화면에 투영한다. 경계의 각 마디를 모형 격자 칸의 절반보다 잘게 나눠 점마다 겉면 높이에 올리므로,
+     * 선이 산을 가로질러 뚫거나 떠 있지 않고 겉면을 그대로 따라간다. 카메라 뒤로 가는 점은 건너뛴다.
+     * 선({@code outline})으로 쓸 때는 산 뒤에 가려진 부분도 뺀다 (채우기는 이어진 도형이어야 하므로 빼지 않는다).
      *
-     * @param cam   카메라
-     * @param shape 지도 좌표의 도형
+     * @param cam     카메라
+     * @param shape   지도 좌표의 도형
+     * @param outline 선으로 그릴 것이면 true (가려진 부분을 끊음), 채울 것이면 false
      * @return 화면 좌표의 도형
      */
-    private Shape projectShape(Camera cam, Shape shape) {
-        Path2D out = new Path2D.Double(Path2D.WIND_EVEN_ODD);
+    private Shape projectShape(Camera cam, Shape shape, boolean outline) {
+        SurfacePath path = new SurfacePath(cam, outline);
         double[] c = new double[6];
-        double[] p = new double[3];
-        boolean open = false;
         for (PathIterator it = shape.getPathIterator(null); !it.isDone(); it.next()) {
-            int type = it.currentSegment(c);
-            if (type == PathIterator.SEG_CLOSE) {
-                if (open) {
-                    out.closePath();
-                }
-                open = false;
-            } else if (cam.project(c[0], c[1], renderer.surfaceHeight(c[0], c[1]), p)) {
-                if (type == PathIterator.SEG_MOVETO || !open) {
-                    out.moveTo(p[0], p[1]);
-                    open = true;
-                } else {
-                    out.lineTo(p[0], p[1]);
-                }
+            switch (it.currentSegment(c)) {
+                case PathIterator.SEG_MOVETO -> path.moveTo(c[0], c[1]);
+                case PathIterator.SEG_CLOSE -> path.close();
+                default -> path.lineTo(c[0], c[1]);
             }
         }
-        return out;
+        return path.out;
+    }
+
+    /**
+     * 지도 좌표의 경계를 모형 겉면 위 점들로 잘게 나눠 화면 좌표의 선으로 만든다 ({@link #projectShape}용).
+     */
+    private final class SurfacePath {
+        private final Path2D out = new Path2D.Double(Path2D.WIND_EVEN_ODD);
+        private final Camera cam;
+        private final boolean outline;
+        private final double step = renderer.cellSize() / 2;
+        private final double[] p = new double[3];
+        private double startX;
+        private double startY;
+        private double lastX;
+        private double lastY;
+        /** 지금 선이 이어지고 있는지 (끊긴 뒤 다음 점은 moveTo로 시작) */
+        private boolean open;
+
+        /**
+         * 투영 도구를 만든다.
+         *
+         * @param cam     카메라
+         * @param outline 가려진 부분을 끊을지
+         */
+        SurfacePath(Camera cam, boolean outline) {
+            this.cam = cam;
+            this.outline = outline;
+        }
+
+        /**
+         * 새 고리를 시작한다.
+         *
+         * @param x 지도 좌표 x
+         * @param y 지도 좌표 y
+         */
+        void moveTo(double x, double y) {
+            startX = x;
+            startY = y;
+            lastX = x;
+            lastY = y;
+            open = false;
+            point(x, y);
+        }
+
+        /**
+         * 마지막 점에서 (x, y)까지 잘게 나눠 잇는다.
+         *
+         * @param x 지도 좌표 x
+         * @param y 지도 좌표 y
+         */
+        void lineTo(double x, double y) {
+            int n = Math.max(1, (int) Math.ceil(Math.max(Math.abs(x - lastX), Math.abs(y - lastY)) / step));
+            for (int i = 1; i <= n; i++) {
+                double f = (double) i / n;
+                point(lastX + (x - lastX) * f, lastY + (y - lastY) * f);
+            }
+            lastX = x;
+            lastY = y;
+        }
+
+        /**
+         * 고리를 닫는다: 첫 점까지 잇고, 채우기용이면 도형의 고리도 닫는다.
+         */
+        void close() {
+            lineTo(startX, startY);
+            if (!outline && open) {
+                out.closePath();
+            }
+            open = false;
+        }
+
+        /**
+         * 겉면 위의 점 하나를 투영해 선에 더한다. 카메라 뒤이거나 (선일 때) 산 뒤에 가려졌으면 선을 끊는다.
+         *
+         * @param x 지도 좌표 x
+         * @param y 지도 좌표 y
+         */
+        private void point(double x, double y) {
+            boolean shown = cam.project(x, y, renderer.surfaceHeight(x, y), p)
+                    && (!outline || renderer.visible(p[0], p[1], p[2]));
+            if (!shown) {
+                open = false;
+            } else if (open) {
+                out.lineTo(p[0], p[1]);
+            } else {
+                out.moveTo(p[0], p[1]);
+                open = true;
+            }
+        }
     }
 
     /**

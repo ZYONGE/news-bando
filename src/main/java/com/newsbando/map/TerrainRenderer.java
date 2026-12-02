@@ -14,7 +14,9 @@ import java.util.stream.IntStream;
  *       다시는 바꾸지 않는다. 확대·축소·기울이기·단계 이동은 카메라만 움직인다. 그래서 확대할 때 모양이 다시 잘리거나 튀지 않는다</li>
  *   <li><b>음영</b>: 프레임마다 그 격자를 투영해 픽셀마다 깊이를 비교하며(z-버퍼) 음영만 칠한다. 음영은 꼭짓점 사이를 부드럽게 잇는다</li>
  *   <li><b>색</b>: 지역 색·경계선은 {@link MapPanel}이 그 프레임의 화면 해상도로 선명하게 그린 그림(지역 경계를 모형 높이에 올려 투영)을
- *       받아, 음영을 곱해 합친다. 확대한 그림을 늘려 쓰지 않아 경계선이 흐려지거나 깨지지 않는다</li>
+ *       받아, 음영을 곱해 합친다. 확대한 그림을 늘려 쓰지 않아 경계선이 흐려지거나 깨지지 않는다.
+ *       음영을 먼저 칠하고({@link #shade}) 지역 그림을 나중에 합쳐({@link #compose}), 경계선을 그릴 때 이 프레임의 깊이로
+ *       산 뒤에 가려진 부분을 뺄 수 있다({@link #visible})</li>
  * </ol>
  * 음영 칠하기와 합치기는 화면을 가로 띠로 나눠 여러 스레드(병렬 스트림)가 나눠 한다. 띠마다 픽셀이 겹치지 않아 잠금이 필요 없다.
  * 결과 이미지와 버퍼는 다음 프레임에 다시 쓴다. 화면 스레드에서만 부른다.
@@ -24,6 +26,8 @@ final class TerrainRenderer {
     /** 모형 격자에 쓰는 높이 단계 (1 = 원래 30초 칸의 2배, 약 1.8km). 모형이 크게 흐린 모양이라 이 정도로 충분하다 */
     private static final int MESH_LEVEL = 1;
     private static final int BAND_ROWS = 32;   // 병렬로 나눠 칠할 띠 높이 (픽셀)
+    /** 선의 점이 칠한 겉면보다 이만큼(깊이의 비율) 넘게 뒤에 있으면 가려졌다고 본다 */
+    private static final double DEPTH_TOLERANCE = 0.003;
 
     // 모형 격자 (한 번 만들고 바꾸지 않음): 꼭짓점마다 지도 좌표, 높이, 음영
     private final int cols;
@@ -36,6 +40,7 @@ final class TerrainRenderer {
 
     // 프레임마다 다시 쓰는 버퍼
     private BufferedImage frame;
+    private double scale = 1;
     private int[] color;
     private float[] depth;
     private float[] shade;
@@ -91,22 +96,33 @@ final class TerrainRenderer {
     }
 
     /**
-     * 한 프레임을 그린다: 모형 음영을 칠하고 지역 그림과 합친다.
+     * 한 프레임의 모형을 칠한다: 격자를 투영하고 픽셀마다 깊이와 음영을 구한다. 지역 그림을 그리기 전에 불러,
+     * 지역 경계선이 이 깊이로 산 뒤에 가려진 부분을 알 수 있게 한다 ({@link #visible}).
      *
-     * @param cam     카메라 (화면 px 기준)
-     * @param regions 지역 그림 (이 프레임의 결과 이미지와 같은 크기, ARGB, 투명한 곳은 바다)
-     * @param scale   결과 이미지 픽셀 / 화면 px (레티나 2)
-     * @param sea     바다 색 (RGB)
-     * @return 결과 이미지 (다음 프레임에 다시 쓰므로 바로 화면에 그린다)
+     * @param cam   카메라 (화면 px 기준)
+     * @param w     결과 이미지 너비 (픽셀)
+     * @param h     결과 이미지 높이 (픽셀)
+     * @param scale 결과 이미지 픽셀 / 화면 px (레티나 2)
      */
-    BufferedImage render(Camera cam, BufferedImage regions, double scale, int sea) {
-        int w = regions.getWidth();
-        int h = regions.getHeight();
+    void shade(Camera cam, int w, int h, double scale) {
         ensureFrame(w, h);
+        this.scale = scale;
         Arrays.fill(depth, Float.MAX_VALUE);
         Arrays.fill(shade, 1f);
         project(cam, scale);
         rasterize(w, h);
+    }
+
+    /**
+     * 칠한 모형에 지역 그림을 합쳐 한 프레임을 만든다 ({@link #shade} 다음에 부른다).
+     *
+     * @param regions 지역 그림 (결과 이미지와 같은 크기, ARGB, 투명한 곳은 바다)
+     * @param sea     바다 색 (RGB)
+     * @return 결과 이미지 (다음 프레임에 다시 쓰므로 바로 화면에 그린다)
+     */
+    BufferedImage compose(BufferedImage regions, int sea) {
+        int w = frame.getWidth();
+        int h = frame.getHeight();
         int[] src = ((DataBufferInt) regions.getRaster().getDataBuffer()).getData();
         IntStream.range(0, h).parallel().forEach(y -> {
             for (int i = y * w, end = i + w; i < end; i++) {
@@ -114,6 +130,43 @@ final class TerrainRenderer {
             }
         });
         return frame;
+    }
+
+    /**
+     * 모형 겉면 위의 한 점이 이번 프레임에 보이는지 구한다 (산 뒤에 가려지지 않았는지). 그 픽셀 둘레 3×3 중 하나라도
+     * 칠한 깊이가 점의 깊이와 거의 같거나 더 멀면 보인다고 본다 (겉면 위의 점은 픽셀 가운데와 조금 어긋나므로).
+     *
+     * @param sx    화면 x (화면 px)
+     * @param sy    화면 y (화면 px)
+     * @param depth 카메라에서의 깊이 ({@link Camera#project}의 세 번째 값)
+     * @return 보이면 true
+     */
+    boolean visible(double sx, double sy, double depth) {
+        if (frame == null) {
+            return true;
+        }
+        int w = frame.getWidth();
+        int h = frame.getHeight();
+        int px = (int) Math.floor(sx * scale);
+        int py = (int) Math.floor(sy * scale);
+        float limit = (float) (depth * (1 - DEPTH_TOLERANCE));
+        for (int y = Math.max(0, py - 1); y <= Math.min(h - 1, py + 1); y++) {
+            for (int x = Math.max(0, px - 1); x <= Math.min(w - 1, px + 1); x++) {
+                if (this.depth[y * w + x] >= limit) {
+                    return true;
+                }
+            }
+        }
+        return px < -1 || py < -1 || px > w || py > h;   // 화면 밖은 가릴 것이 없다
+    }
+
+    /**
+     * 모형 격자 한 칸의 가로 크기 (지도 좌표). 지역 경계를 이보다 잘게 나눠 투영하면 선이 격자 삼각형 겉면을 따라간다.
+     *
+     * @return 지도 좌표 길이
+     */
+    double cellSize() {
+        return gx.length > 1 ? gx[1] - gx[0] : 1;
     }
 
     /**
