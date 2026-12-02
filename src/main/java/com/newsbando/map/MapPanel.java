@@ -3,6 +3,7 @@ package com.newsbando.map;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
+import java.awt.Dimension;
 import java.awt.DisplayMode;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -55,7 +56,7 @@ import com.newsbando.region.RegionDirectory;
  *   <li>3D (D-028, D-030, D-034): 고정된 한반도 모형(해안에서 둥글게 솟는 바탕 + 동고서저의 큰 흐름을 30배로 과장, 매끈한 겉면)
  *       하나를 카메라로 본다.
  *       확대·축소·기울이기·돌리기는 같은 모형을 다른 거리·각도에서 보는 것뿐이다.
- *       Shift+위아래 드래그·Shift+위아래 화살표로 기울이고(0~60°), Shift+좌우 드래그·Shift+좌우 화살표로 돌린다 (Google Maps와 같음).
+ *       오른쪽 아래 구체({@link TiltBall})를 위아래로 끌거나 Shift+위아래 화살표로 기울이고(0~60°), 좌우로 끌거나 Shift+좌우 화살표로 돌린다 (D-042).
  *       단계가 바뀌어도 기울기·방향은 그대로다.</li>
  * </ul>
  * 단계가 바뀌면 {@link #PROP_VIEW}, 지역을 고르면 {@link #PROP_SELECTED}, 배율이 바뀌면 {@link #PROP_SCALE}
@@ -80,7 +81,7 @@ public class MapPanel extends JPanel {
     private static final int CLICK_DISTANCE = 4;                // 이 거리(px) 이하로 움직이면 드래그가 아닌 클릭
     private static final double MAX_PITCH = Math.toRadians(60); // 최대 기울기 (D-030 첫 데모 값)
     private static final double KEY_ANGLE = Math.toRadians(5);  // Shift+화살표 한 번에 기울이기·돌리기 각도
-    private static final double ANGLE_PER_PX = Math.toRadians(0.4);   // Shift+드래그 1px당 각도
+    private static final int BALL_MARGIN = 12;                  // 구체 칸과 지도 오른쪽·아래 가장자리 사이 (px)
     private static final double MAX_RELIEF_OF_DISTANCE = 0.6;   // 둘레의 가장 높은 곳이 카메라 거리의 이 비율을 넘지 않게 최대 확대를 정함
     private static final double NEAR_RADIUS_M = 40_000;         // 최대 확대를 정할 때 살펴보는 둘레 반지름 (m)
 
@@ -112,13 +113,14 @@ public class MapPanel extends JPanel {
     private static final double LABEL_PAD = 3;                   // 글씨 이미지 둘레 여백 (흰 테두리와 글자 삐침 자리)
 
     private static final String[] HINT = {
-        "휠 위로: 확대 · 아래로: 축소 · 드래그: 이동 · Shift+드래그: 기울이기(위아래)·돌리기(좌우) · 클릭: 들어가기 / 뉴스 좁히기",
+        "휠 위로: 확대 · 아래로: 축소 · 드래그: 이동 · 오른쪽 아래 구체 끌기: 기울이기(위아래)·돌리기(좌우) · 클릭: 들어가기 / 뉴스 좁히기",
         "키보드: Tab 지역 고르기 · Enter 들어가기 · Esc 뒤로 · Shift+화살표 기울이기·돌리기"};
 
     private final MapLayers layers;
     private final Set<String> specialCities;
     private final Terrain terrain;
     private final TerrainRenderer renderer;
+    private final TiltBall tiltBall;               // 오른쪽 아래 기울이기·돌리기 구체 (D-042)
 
     private MapView view = MapView.KOREA;
     private List<MapRegion> current = List.of();   // 지금 들어간 지역들 (이름을 적고 Tab으로 고르는 대상)
@@ -139,9 +141,6 @@ public class MapPanel extends JPanel {
     private Point pressPoint;                     // 마우스를 누른 위치
     private double pressTx;
     private double pressTy;
-    private boolean rotating;                     // Shift를 누르고 시작한 드래그 (기울이기·돌리기)
-    private double pressPitch;
-    private double pressBearing;
     private boolean dragging;
     private final Timer settleTimer;
     private Timer animation;
@@ -190,6 +189,10 @@ public class MapPanel extends JPanel {
 
         settleTimer = new Timer(SETTLE_DELAY_MS, e -> settle());
         settleTimer.setRepeats(false);
+
+        setLayout(null);   // 구체 칸은 onResize()에서 오른쪽 아래에 놓는다
+        tiltBall = new TiltBall(this::setAngles);
+        add(tiltBall);
 
         MouseHandler mouseHandler = new MouseHandler();
         addMouseListener(mouseHandler);
@@ -587,6 +590,7 @@ public class MapPanel extends JPanel {
         double full = Math.PI * 2;
         pitch = Math.max(0, Math.min(MAX_PITCH, newPitch));
         bearing = ((newBearing % full) + full) % full;
+        tiltBall.show(pitch, bearing);
         updateHover();
         repaint();
     }
@@ -720,9 +724,12 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 창 크기가 바뀌면 지금 단계의 지역을 화면 가운데에 다시 맞춘다.
+     * 창 크기가 바뀌면 구체 칸을 오른쪽 아래에 다시 놓고, 지금 단계의 지역을 화면 가운데에 다시 맞춘다.
      */
     private void onResize() {
+        Dimension ball = tiltBall.getPreferredSize();
+        tiltBall.setBounds(getWidth() - ball.width - BALL_MARGIN, getHeight() - ball.height - BALL_MARGIN,
+                ball.width, ball.height);
         if (!hasArea()) {
             return;
         }
@@ -855,15 +862,12 @@ public class MapPanel extends JPanel {
             pressPoint = e.getPoint();
             pressTx = tx;
             pressTy = ty;
-            rotating = e.isShiftDown();
-            pressPitch = pitch;
-            pressBearing = bearing;
             dragging = false;
         }
 
         /**
          * 누른 채 CLICK_DISTANCE보다 많이 움직이면 지도를 끌어 옮긴다. 누른 곳의 땅이 마우스를 따라온다.
-         * Shift를 누르고 시작했으면 위아래로 기울이고(위로 끌면 더 기울어짐) 좌우로 돌린다.
+         * 기울이기·돌리기는 오른쪽 아래 구체로 한다 (D-042).
          *
          * @param e 마우스 이벤트
          */
@@ -879,10 +883,6 @@ public class MapPanel extends JPanel {
             }
             dragging = true;
             setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
-            if (rotating) {
-                setAngles(pressPitch - dy * ANGLE_PER_PX, pressBearing + dx * ANGLE_PER_PX);
-                return;
-            }
             // 누를 때의 화면에서 누른 점과 지금 점 아래의 땅 차이만큼 가운데를 옮긴다 (기울기 0°이면 2D처럼 dx, dy만큼)
             double nowTx = tx;
             double nowTy = ty;
@@ -913,12 +913,11 @@ public class MapPanel extends JPanel {
             MapRegion region = dragging ? null : regionAt(e.getPoint());
             if (region != null && SwingUtilities.isLeftMouseButton(e)) {
                 handleClick(region);
-            } else if (!(rotating && dragging)) {
-                settle();   // 기울이기·돌리기는 배율·위치를 바꾸지 않으므로 단계를 다시 정하지 않는다
+            } else {
+                settle();
             }
             pressPoint = null;
             dragging = false;
-            rotating = false;
             repaint();   // 멈췄으니 선명하게 다시 그린다
         }
 
