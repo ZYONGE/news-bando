@@ -7,6 +7,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 import javax.swing.SwingWorker;
 
@@ -41,6 +43,8 @@ public class StartupWorker extends SwingWorker<StartupWorker.Result, String> {
     public record Result(Database db, RegionDirectory regions, MapLayers layers, Terrain terrain,
                          List<SchemaReader.Table> tables, List<String> categories) {
     }
+
+    private static final Logger LOG = Logger.getLogger(StartupWorker.class.getName());
 
     private final Consumer<String> onStep;
     private final Consumer<Result> onSuccess;
@@ -153,7 +157,7 @@ public class StartupWorker extends SwingWorker<StartupWorker.Result, String> {
         try {
             onSuccess.accept(result);
         } catch (RuntimeException e) {
-            e.printStackTrace();
+            LOG.log(Level.SEVERE, "시작 화면을 만들지 못했습니다", e);
             onError.accept(e);
         }
     }

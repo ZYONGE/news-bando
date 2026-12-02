@@ -5,7 +5,6 @@ import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.DisplayMode;
-import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -15,7 +14,6 @@ import java.awt.Rectangle;
 import java.awt.RenderingHints;
 import java.awt.Shape;
 import java.awt.Stroke;
-import java.awt.Transparency;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.FocusEvent;
@@ -25,16 +23,12 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
-import java.awt.font.FontRenderContext;
-import java.awt.font.GlyphVector;
 import java.awt.geom.Path2D;
-import java.awt.geom.PathIterator;
 import java.awt.geom.Point2D;
 import java.awt.geom.Rectangle2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferInt;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
@@ -43,8 +37,6 @@ import java.util.Set;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
-
-import com.newsbando.region.RegionDirectory;
 
 /**
  * 한반도 지도를 그리고 마우스·키보드로 단계를 오가게 하는 패널.
@@ -92,25 +84,15 @@ public class MapPanel extends JPanel {
     private static final Color REGION_SELECTED = new Color(0xd9822b);
     private static final Color CONTEXT_FILL = new Color(0xe5f1d8); // 흐린 배경 지역: 더 연한 초록
     private static final Color CONTEXT_STROKE = new Color(0xb2c7a0);
-    private static final Color LABEL = new Color(0x36412e);     // 지역 색 위에서 명암비 4.5:1 이상 (음영이 진한 곳 포함)
     private static final Color FOCUS = new Color(0x2b2620);
     private static final Color TOOLTIP_BG = new Color(43, 38, 32, 217);
     private static final Color HINT_BG = new Color(255, 255, 255, 217);
     private static final Color MUTED = new Color(0x7a7266);
-    private static final Color GRID = new Color(0x9cc3e4);       // 바다의 위도·경도 격자 (D-040)
-    private static final double GRID_COARSEST_DEG = 4;          // 가장 굵은 격자 간격 (도). 확대할수록 반씩 잘게 나뉜다
-    private static final int GRID_LEVELS = 7;                   // 4° → 2° → … → 0.0625°
-    private static final double GRID_FADE_FROM_PX = 24;         // 격자 간격이 이 화면 px보다 좁으면 보이지 않고
-    private static final double GRID_FADE_TO_PX = 96;           // 이만큼 넓어지면 다 보인다 (그 사이는 서서히)
-    private static final int GRID_ALPHA = 150;                  // 다 보일 때 불투명도
-    private static final int GRID_SEGMENTS = 24;                // 격자선 하나를 나눠 투영하는 마디 수
 
     private static final Stroke THIN = new BasicStroke(1f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
     private static final Stroke OUTLINE = new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
     private static final Stroke FOCUS_RING = new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
-    private static final Stroke LABEL_HALO = new BasicStroke(3f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
     private static final int HIGHLIGHT_ALPHA = 200;              // 강조 색 불투명도 (지형 음영이 조금 비침)
-    private static final double LABEL_PAD = 3;                   // 글씨 이미지 둘레 여백 (흰 테두리와 글자 삐침 자리)
 
     private static final String[] HINT = {
         "휠 위로: 확대 · 아래로: 축소 · 드래그: 이동 · 오른쪽 아래 구체 끌기: 기울이기(위아래)·돌리기(좌우) · 클릭: 들어가기 / 뉴스 좁히기",
@@ -153,23 +135,9 @@ public class MapPanel extends JPanel {
     private double[] frameKey;                    // 그 프레임의 카메라·크기·화면 배율 (같으면 다시 그리지 않음)
     private MapView frameView;
     private double deviceScale = 1;               // 화면 배율 (레티나 2)
-    private List<Label> labels = List.of();       // 들어간 지역의 이름 글씨 (단계·화면 배율이 바뀔 때 만든다)
-    private double labelScale;                    // 이름 글씨 이미지를 만든 화면 배율
-    private List<LabelPlacer.Box> labelBoxes = List.of();   // 이름 자리 (화면 좌표)
-    private double[] labelKey;                    // 이름 자리를 정한 카메라 (바뀌면 자리를 다시 정한다)
+    private final RegionLabels labels = new RegionLabels();   // 들어간 지역의 이름 글씨 (단계·화면 배율이 바뀔 때 만든다)
     private double shownScale;                    // 마지막으로 알린 배율 (소수 둘째 자리)
     private Rectangle tooltipBounds;              // 마지막으로 그린 툴팁 자리 (그 부분만 다시 그릴 때 씀)
-
-    /**
-     * 지역 이름 글씨 하나. 흰 테두리를 두른 글씨를 작은 이미지에 미리 그려 두고, 매 프레임에는 이 이미지만 붙인다.
-     *
-     * @param region 지역
-     * @param sprite 글씨 이미지 (기기 픽셀 크기, 이미지 가운데가 글씨 가운데)
-     * @param w      글씨 너비 (겹침 판단용, 화면 px)
-     * @param h      글씨 높이 (겹침 판단용, 화면 px)
-     */
-    private record Label(MapRegion region, BufferedImage sprite, double w, double h) {
-    }
 
     /**
      * 지도 레이어와 지형으로 패널을 만들고 마우스·키보드·크기 변경 이벤트를 연결한다. 첫 화면은 1단계(대한민국)다.
@@ -284,7 +252,7 @@ public class MapPanel extends JPanel {
         boolean changed = !v.sameAs(old) || current.isEmpty();
         view = v;
         current = layers.layer(v.level()).stream().filter(r -> !isContext(r)).toList();
-        labels = makeLabels(current);
+        labels.make(current, getFont(), deviceScale, getGraphicsConfiguration());
         if (changed) {
             selected = null;
             hover = null;
@@ -989,13 +957,14 @@ public class MapPanel extends JPanel {
         Graphics2D g2 = (Graphics2D) g.create();
         try {
             deviceScale = g2.getTransform().getScaleX();
-            if (labelScale != deviceScale) {
-                labels = makeLabels(current);   // 다른 배율의 모니터로 옮겼으면 글씨 이미지를 다시 만든다
+            if (labels.scale() != deviceScale) {
+                labels.make(current, getFont(), deviceScale, getGraphicsConfiguration());   // 다른 배율의 모니터로 옮겼으면 글씨 이미지를 다시 만든다
             }
             drawTerrain(g2);
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             paintHighlights(g2);
-            paintLabels(g2);
+            labels.paint(g2, new double[] {k, tx, ty, pitch, bearing, getWidth(), getHeight()}, this::toScreen,
+                    getWidth(), getHeight(), deviceScale);
             paintTooltip(g2);
             paintHint(g2);
         } finally {
@@ -1045,95 +1014,11 @@ public class MapPanel extends JPanel {
             Rectangle2D seen = TerrainRenderer.visibleGround(cam, getWidth(), getHeight());
             double margin = Math.max(seen.getWidth(), seen.getHeight()) * 0.5;
             seen.setRect(seen.getX() - margin, seen.getY() - margin, seen.getWidth() + margin * 2, seen.getHeight() + margin * 2);
-            paintGrid(g, cam, seen);
+            SeaGrid.paint(g, cam, seen, k);
             paintRegions(g, cam, seen);
         } finally {
             g.dispose();
         }
-    }
-
-    /**
-     * 화면 장치와 같은 픽셀 형식의 이미지를 만든다. 형식 변환 없이 바로 붙일 수 있어(그래픽 가속) 그리기가 빠르다.
-     *
-     * @param w            가로 픽셀 수
-     * @param h            세로 픽셀 수
-     * @param transparency {@link Transparency#OPAQUE} 또는 {@link Transparency#TRANSLUCENT}
-     * @return 이미지
-     */
-    private BufferedImage compatibleImage(int w, int h, int transparency) {
-        GraphicsConfiguration gc = getGraphicsConfiguration();
-        if (gc != null) {
-            return gc.createCompatibleImage(w, h, transparency);
-        }
-        int type = transparency == Transparency.OPAQUE ? BufferedImage.TYPE_INT_RGB : BufferedImage.TYPE_INT_ARGB;
-        return new BufferedImage(w, h, type);   // 아직 화면에 붙기 전
-    }
-
-    /**
-     * 바다에 위도·경도 격자를 그린다 (D-040). 격자는 바다 높이(0)에 놓여 모형과 함께 기울고 돈다. 지역은 이 위에 그려 육지가 덮는다.
-     * 간격이 다른 여러 격자를 화면에서의 간격에 따라 서서히 보이게 해, 확대·축소할 때 선이 갑자기 생기거나 사라지지 않는다.
-     *
-     * @param g2   그래픽 컨텍스트 (화면 px)
-     * @param cam  카메라
-     * @param area 그릴 지도 좌표 범위
-     */
-    private void paintGrid(Graphics2D g2, Camera cam, Rectangle2D area) {
-        double west = Math.toDegrees(area.getMinX());
-        double east = Math.toDegrees(area.getMaxX());
-        double north = Math.toDegrees(Math.atan(Math.sinh(-area.getMinY())));
-        double south = Math.toDegrees(Math.atan(Math.sinh(-area.getMaxY())));
-        g2.setStroke(THIN);
-        double step = GRID_COARSEST_DEG;
-        for (int level = 0; level < GRID_LEVELS; level++, step /= 2) {
-            double px = Math.toRadians(step) * k;   // 화면에서의 격자 간격 (가운데 기준)
-            double t = (px - GRID_FADE_FROM_PX) / (GRID_FADE_TO_PX - GRID_FADE_FROM_PX);
-            if (t <= 0) {
-                break;   // 더 잘게 나눈 격자는 더 촘촘해 보이지 않는다
-            }
-            t = Math.min(1, t);
-            g2.setColor(new Color(GRID.getRed(), GRID.getGreen(), GRID.getBlue(), (int) (GRID_ALPHA * t * t * (3 - 2 * t))));
-            for (double lon = Math.ceil(west / step) * step; lon <= east; lon += step) {
-                if (level == 0 || Math.abs(Math.IEEEremainder(lon, step * 2)) > 1e-9) {   // 굵은 격자와 겹치는 선은 한 번만
-                    g2.draw(gridLine(cam, lon, north, lon, south));
-                }
-            }
-            for (double lat = Math.ceil(south / step) * step; lat <= north; lat += step) {
-                if (level == 0 || Math.abs(Math.IEEEremainder(lat, step * 2)) > 1e-9) {
-                    g2.draw(gridLine(cam, west, lat, east, lat));
-                }
-            }
-        }
-    }
-
-    /**
-     * 경도·위도로 준 두 점 사이의 격자선을 바다 높이에 놓고 마디마다 투영한다. 카메라 뒤로 가는 마디는 건너뛴다.
-     *
-     * @param lon0 시작 경도
-     * @param lat0 시작 위도
-     * @param lon1 끝 경도
-     * @param lat1 끝 위도
-     * @param cam  카메라
-     * @return 화면 좌표의 선
-     */
-    private static Shape gridLine(Camera cam, double lon0, double lat0, double lon1, double lat1) {
-        Path2D line = new Path2D.Double();
-        double[] p = new double[3];
-        boolean open = false;
-        for (int i = 0; i <= GRID_SEGMENTS; i++) {
-            double f = (double) i / GRID_SEGMENTS;
-            Point2D w = GeoJsonReader.project(lon0 + (lon1 - lon0) * f, lat0 + (lat1 - lat0) * f);
-            if (cam.project(w.getX(), w.getY(), 0, p)) {
-                if (open) {
-                    line.lineTo(p[0], p[1]);
-                } else {
-                    line.moveTo(p[0], p[1]);
-                    open = true;
-                }
-            } else {
-                open = false;
-            }
-        }
-        return line;
     }
 
     /**
@@ -1149,15 +1034,15 @@ public class MapPanel extends JPanel {
         for (MapRegion r : layers.layer(view.level())) {
             if (isContext(r) && r.bounds().intersects(visible)) {
                 g2.setColor(CONTEXT_FILL);
-                g2.fill(projectShape(cam, r.shape(), false));
+                g2.fill(SurfacePath.project(renderer, cam, r.shape(), false));
                 g2.setColor(CONTEXT_STROKE);
-                g2.draw(projectShape(cam, r.shape(), true));
+                g2.draw(SurfacePath.project(renderer, cam, r.shape(), true));
             }
         }
 
         List<MapRegion> shown = current.stream().filter(r -> r.bounds().intersects(visible)).toList();
-        List<Shape> fills = shown.stream().map(r -> projectShape(cam, r.shape(), false)).toList();
-        List<Shape> lines = shown.stream().map(r -> projectShape(cam, r.shape(), true)).toList();
+        List<Shape> fills = shown.stream().map(r -> SurfacePath.project(renderer, cam, r.shape(), false)).toList();
+        List<Shape> lines = shown.stream().map(r -> SurfacePath.project(renderer, cam, r.shape(), true)).toList();
         g2.setColor(REGION_STROKE);
         g2.setStroke(OUTLINE);
         for (int i = 0; i < shown.size(); i++) {
@@ -1192,219 +1077,16 @@ public class MapPanel extends JPanel {
             boolean context = isContext(r);
             Color fill = r.sameAs(selected) ? REGION_SELECTED : context ? REGION_FILL : REGION_HOVER;
             g2.setColor(new Color(fill.getRed(), fill.getGreen(), fill.getBlue(), HIGHLIGHT_ALPHA));
-            g2.fill(projectShape(cam, r.shape(), false));
+            g2.fill(SurfacePath.project(renderer, cam, r.shape(), false));
             g2.setColor(context ? CONTEXT_STROKE : REGION_STROKE);
-            g2.draw(projectShape(cam, r.shape(), true));
+            g2.draw(SurfacePath.project(renderer, cam, r.shape(), true));
         }
         MapRegion focused = focusedRegion();
         if (focused != null) {
             g2.setColor(FOCUS);
             g2.setStroke(FOCUS_RING);
-            g2.draw(projectShape(cam, focused.shape(), true));
+            g2.draw(SurfacePath.project(renderer, cam, focused.shape(), true));
         }
-    }
-
-    /**
-     * 지역 경계를 모형 겉면에 올려 화면에 투영한다. 경계의 각 마디를 모형 격자 칸의 절반보다 잘게 나눠 점마다 겉면 높이에 올리므로,
-     * 선이 산을 가로질러 뚫거나 떠 있지 않고 겉면을 그대로 따라간다. 카메라 뒤로 가는 점은 건너뛴다.
-     * 선({@code outline})으로 쓸 때는 산 뒤에 가려진 부분도 뺀다 (채우기는 이어진 도형이어야 하므로 빼지 않는다).
-     *
-     * @param cam     카메라
-     * @param shape   지도 좌표의 도형
-     * @param outline 선으로 그릴 것이면 true (가려진 부분을 끊음), 채울 것이면 false
-     * @return 화면 좌표의 도형
-     */
-    private Shape projectShape(Camera cam, Shape shape, boolean outline) {
-        SurfacePath path = new SurfacePath(cam, outline);
-        double[] c = new double[6];
-        for (PathIterator it = shape.getPathIterator(null); !it.isDone(); it.next()) {
-            switch (it.currentSegment(c)) {
-                case PathIterator.SEG_MOVETO -> path.moveTo(c[0], c[1]);
-                case PathIterator.SEG_CLOSE -> path.close();
-                default -> path.lineTo(c[0], c[1]);
-            }
-        }
-        return path.out;
-    }
-
-    /**
-     * 지도 좌표의 경계를 모형 겉면 위 점들로 잘게 나눠 화면 좌표의 선으로 만든다 ({@link #projectShape}용).
-     */
-    private final class SurfacePath {
-        private final Path2D out = new Path2D.Double(Path2D.WIND_EVEN_ODD);
-        private final Camera cam;
-        private final boolean outline;
-        private final double step = renderer.cellSize() / 2;
-        private final double[] p = new double[3];
-        private double startX;
-        private double startY;
-        private double lastX;
-        private double lastY;
-        /** 지금 선이 이어지고 있는지 (끊긴 뒤 다음 점은 moveTo로 시작) */
-        private boolean open;
-
-        /**
-         * 투영 도구를 만든다.
-         *
-         * @param cam     카메라
-         * @param outline 가려진 부분을 끊을지
-         */
-        SurfacePath(Camera cam, boolean outline) {
-            this.cam = cam;
-            this.outline = outline;
-        }
-
-        /**
-         * 새 고리를 시작한다.
-         *
-         * @param x 지도 좌표 x
-         * @param y 지도 좌표 y
-         */
-        void moveTo(double x, double y) {
-            startX = x;
-            startY = y;
-            lastX = x;
-            lastY = y;
-            open = false;
-            point(x, y);
-        }
-
-        /**
-         * 마지막 점에서 (x, y)까지 잘게 나눠 잇는다.
-         *
-         * @param x 지도 좌표 x
-         * @param y 지도 좌표 y
-         */
-        void lineTo(double x, double y) {
-            int n = Math.max(1, (int) Math.ceil(Math.max(Math.abs(x - lastX), Math.abs(y - lastY)) / step));
-            for (int i = 1; i <= n; i++) {
-                double f = (double) i / n;
-                point(lastX + (x - lastX) * f, lastY + (y - lastY) * f);
-            }
-            lastX = x;
-            lastY = y;
-        }
-
-        /**
-         * 고리를 닫는다: 첫 점까지 잇고, 채우기용이면 도형의 고리도 닫는다.
-         */
-        void close() {
-            lineTo(startX, startY);
-            if (!outline && open) {
-                out.closePath();
-            }
-            open = false;
-        }
-
-        /**
-         * 겉면 위의 점 하나를 투영해 선에 더한다. 카메라 뒤이거나 (선일 때) 산 뒤에 가려졌으면 선을 끊는다.
-         *
-         * @param x 지도 좌표 x
-         * @param y 지도 좌표 y
-         */
-        private void point(double x, double y) {
-            boolean shown = cam.project(x, y, renderer.surfaceHeight(x, y), p)
-                    && (!outline || renderer.visible(p[0], p[1], p[2]));
-            if (!shown) {
-                open = false;
-            } else if (open) {
-                out.lineTo(p[0], p[1]);
-            } else {
-                out.moveTo(p[0], p[1]);
-                open = true;
-            }
-        }
-    }
-
-    /**
-     * 들어간 지역들의 이름 글씨 이미지를 미리 만든다. 단계나 화면 배율이 바뀔 때만 부른다.
-     *
-     * @param regions 들어간 지역들
-     * @return 이름 글씨 목록
-     */
-    private List<Label> makeLabels(List<MapRegion> regions) {
-        Font font = getFont().deriveFont(Font.PLAIN, 12f);
-        FontRenderContext frc = new FontRenderContext(null, true, true);
-        List<Label> list = new ArrayList<>();
-        for (MapRegion r : regions) {
-            GlyphVector gv = font.createGlyphVector(frc, RegionDirectory.shortName(r.name()));
-            Rectangle2D box = gv.getLogicalBounds();
-            Shape outline = gv.getOutline((float) -box.getCenterX(), (float) -box.getCenterY());
-            list.add(new Label(r, labelSprite(outline, box.getWidth(), box.getHeight()), box.getWidth(), box.getHeight()));
-        }
-        labelScale = deviceScale;
-        labelKey = null;   // 글씨가 바뀌었으니 자리를 다시 정한다
-        return list;
-    }
-
-    /**
-     * 글씨 하나를 흰 테두리와 함께 투명 이미지에 그린다 (화면 배율만큼 크게 그려 레티나에서도 선명하다).
-     *
-     * @param outline 가운데가 (0, 0)인 글씨 모양
-     * @param w       글씨 너비
-     * @param h       글씨 높이
-     * @return 글씨 이미지
-     */
-    private BufferedImage labelSprite(Shape outline, double w, double h) {
-        int pw = (int) Math.ceil((w + LABEL_PAD * 2) * deviceScale);
-        int ph = (int) Math.ceil((h + LABEL_PAD * 2) * deviceScale);
-        BufferedImage sprite = compatibleImage(pw, ph, Transparency.TRANSLUCENT);
-        Graphics2D g = sprite.createGraphics();
-        try {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.scale(deviceScale, deviceScale);
-            g.translate(pw / deviceScale / 2, ph / deviceScale / 2);
-            g.setStroke(LABEL_HALO);
-            g.setColor(Color.WHITE);
-            g.draw(outline);
-            g.setColor(LABEL);
-            g.fill(outline);
-        } finally {
-            g.dispose();
-        }
-        return sprite;
-    }
-
-    /**
-     * 들어간 지역마다 짧은 이름을 지형 위 자리에 적는다. 글씨 크기는 확대해도 그대로이고, 겹치면 가까운 빈자리로 옮기거나 숨긴다.
-     * 자리는 카메라가 바뀔 때만 다시 정하고, 글씨는 미리 만든 이미지를 붙인다.
-     *
-     * @param g2 그래픽 컨텍스트
-     */
-    private void paintLabels(Graphics2D g2) {
-        double[] key = {k, tx, ty, pitch, bearing, getWidth(), getHeight()};
-        if (!Arrays.equals(key, labelKey)) {
-            placeLabels();
-            labelKey = key;
-        }
-        for (int i = 0; i < labelBoxes.size(); i++) {
-            LabelPlacer.Box b = labelBoxes.get(i);
-            double x = b.x;
-            double y = b.y;
-            if (b.hidden || x < -b.w || y < -b.h || x > getWidth() + b.w || y > getHeight() + b.h) {
-                continue;
-            }
-            BufferedImage sprite = labels.get(i).sprite();
-            double sw = sprite.getWidth() / deviceScale;
-            double sh = sprite.getHeight() / deviceScale;
-            g2.drawImage(sprite, (int) Math.round(x - sw / 2), (int) Math.round(y - sh / 2),
-                    (int) Math.round(sw), (int) Math.round(sh), null);
-        }
-    }
-
-    /**
-     * 지금 카메라로 이름 자리를 정한다. 이름 기준점을 지형 높이에 올려 투영한 뒤 겹침을 푼다. 카메라 뒤에 있는 이름은 숨긴다.
-     */
-    private void placeLabels() {
-        List<LabelPlacer.Box> boxes = new ArrayList<>();
-        for (Label label : labels) {
-            Point2D p = toScreen(label.region().label());
-            LabelPlacer.Box box = new LabelPlacer.Box(p == null ? -1e6 : p.getX(), p == null ? -1e6 : p.getY(),
-                    label.w(), label.h());
-            boxes.add(box);
-        }
-        LabelPlacer.place(boxes);
-        labelBoxes = boxes;
     }
 
     /**
