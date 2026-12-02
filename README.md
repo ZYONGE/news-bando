@@ -56,11 +56,10 @@
 | Shift + 위아래 드래그 | 3D 기울이기 (위로 끌면 더 기울어짐, 0~60°) |
 | Shift + 좌우 드래그 | 3D 돌리기 (방향, 북쪽 0°에서 시계 방향) |
 | Shift + ↑ ↓ / Shift + ← → | 기울이기 / 돌리기 (한 번에 5°) |
-| 트랙패드 핀치 (Mac 브랜치) | 확대·축소 → 멈추면 단계를 정해 가운데에 맞춤 |
-| 트랙패드 두 손가락 회전 (Mac 브랜치) | 지도 돌리기 |
-| 트랙패드 두 손가락 스크롤 (Mac 브랜치) | 이동 (마우스 휠은 그대로 확대·축소) |
+| 트랙패드 핀치 (Mac 브랜치) | 확대·축소 (두 손가락 스크롤과 같음) → 멈추면 단계를 정해 가운데에 맞춤 |
+| 트랙패드 Shift + 클릭해 끌기 | 기울이기·돌리기 (마우스와 같음) |
 
-> 이 브랜치(`java-swing-mac`)는 macOS 전용이다 (D-034). 트랙패드 핀치·회전에 JDK의 macOS 전용 API `com.apple.eawt.event`를 쓴다. `java -jar`와 배포판은 그대로 실행되고(실행 JAR에 `Add-Exports`가 들어 있음), IDE에서 바로 실행할 때는 VM 옵션에 `--add-exports java.desktop/com.apple.eawt.event=ALL-UNNAMED`를 넣는다. 공통 변경은 `java-swing-version`에서 하고 이 브랜치로 합친다.
+> 이 브랜치(`java-swing-mac`)는 macOS 전용이다 (D-034). 트랙패드 핀치에 JDK의 macOS 전용 API `com.apple.eawt.event`를 쓴다. `java -jar`와 배포판은 그대로 실행되고(실행 JAR에 `Add-Exports`가 들어 있음), IDE에서 바로 실행할 때는 VM 옵션에 `--add-exports java.desktop/com.apple.eawt.event=ALL-UNNAMED`를 넣는다. 공통 변경은 `java-swing-version`에서 하고 이 브랜치로 합친다.
 | 클릭 | 하위 지역이 있으면 그 지역으로 확대, 없으면 그 지역 뉴스로 좁힘 |
 | 뒤로 버튼 / Esc | 한 단계 위로 |
 | Tab · Enter · 스페이스 | 키보드로 지역 고르기 · 들어가기 (마우스 클릭과 같음) |
