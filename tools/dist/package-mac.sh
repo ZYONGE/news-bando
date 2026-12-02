@@ -45,7 +45,7 @@ make_app() {
         --input target/dist/input --main-jar newsbando.jar --main-class "$MAIN_CLASS" \
         --add-modules "$MODULES" \
         --jlink-options "--strip-debug --no-man-pages --no-header-files --compress=zip-6" \
-        --java-options "-Xmx512m --enable-native-access=ALL-UNNAMED" \
+        --java-options "-Xmx512m --enable-native-access=ALL-UNNAMED --add-exports=java.desktop/com.apple.eawt.event=ALL-UNNAMED" \
         --dest target/dist
 }
 

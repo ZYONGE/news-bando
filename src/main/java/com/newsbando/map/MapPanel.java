@@ -54,7 +54,9 @@ import com.newsbando.region.RegionDirectory;
  *   <li>클릭: 하위 지역이 있으면 들어가고, 없으면 그 지역을 고른다(뉴스 목록을 좁힌다).</li>
  *   <li>키보드: Tab·Shift+Tab으로 지역 고르기, Enter·스페이스로 클릭과 같은 동작.</li>
  *   <li>3D (D-028, D-030, D-034): 고정된 한반도 모형(해안에서 둥글게 솟는 바탕 + 동고서저의 큰 흐름을 30배로 과장, 매끈한 겉면)
- *       하나를 카메라로 본다.
+ *       하나를 카메라로 본다.</li>
+ *   <li>macOS 트랙패드 (java-swing-mac 브랜치, D-034): 핀치 확대·축소, 두 손가락 회전 돌리기, 두 손가락 스크롤 이동
+ *       ({@link TrackpadGestures}).
  *       확대·축소·기울이기·돌리기는 같은 모형을 다른 거리·각도에서 보는 것뿐이다.
  *       Shift+위아래 드래그·Shift+위아래 화살표로 기울이고(0~60°), Shift+좌우 드래그·Shift+좌우 화살표로 돌린다 (Google Maps와 같음).
  *       단계가 바뀌어도 기울기·방향은 그대로다.</li>
@@ -111,7 +113,8 @@ public class MapPanel extends JPanel {
 
     private static final String[] HINT = {
         "휠 위로: 확대 · 아래로: 축소 · 드래그: 이동 · Shift+드래그: 기울이기(위아래)·돌리기(좌우) · 클릭: 들어가기 / 뉴스 좁히기",
-        "키보드: Tab 지역 고르기 · Enter 들어가기 · Esc 뒤로 · Shift+화살표 기울이기·돌리기"};
+        "키보드: Tab 지역 고르기 · Enter 들어가기 · Esc 뒤로 · Shift+화살표 기울이기·돌리기",
+        "트랙패드: 핀치 확대·축소 · 두 손가락 회전 돌리기 · 두 손가락 스크롤 이동"};
 
     private final MapLayers layers;
     private final Set<String> specialCities;
@@ -221,6 +224,7 @@ public class MapPanel extends JPanel {
             }
         });
         setView(MapView.KOREA);
+        TrackpadGestures.install(this);
     }
 
     /**
@@ -766,6 +770,46 @@ public class MapPanel extends JPanel {
     }
 
     /**
+     * 트랙패드 핀치로 마우스 위치(없으면 화면 가운데)를 중심으로 확대·축소한다. 손을 떼고 멈추면 단계를 정한다 (휠과 같음).
+     *
+     * @param factor 곱할 배율 (1보다 크면 확대)
+     */
+    void pinchZoom(double factor) {
+        Point p = mouse != null ? mouse : new Point(getWidth() / 2, getHeight() / 2);
+        stopAnimation();
+        zoomAt(p, factor);
+        lastPointer = p;
+        settleTimer.restart();
+    }
+
+    /**
+     * 트랙패드 두 손가락 회전으로 지도를 돌린다. 도는 동안은 거칠게, 멈추면 선명하게 그린다.
+     *
+     * @param radians 돌린 각도 (반시계 방향이 +, 지도도 같은 방향으로 돈다)
+     */
+    void twist(double radians) {
+        setAngles(pitch, bearing + radians);
+        sharpTimer.restart();
+    }
+
+    /**
+     * 지도를 화면에서 (dx, dy)만큼 옮긴다 (트랙패드 두 손가락 스크롤). 드래그와 같이 땅이 손가락을 따라오고, 멈추면 단계를 정한다.
+     *
+     * @param dx 가로 px (+면 오른쪽으로)
+     * @param dy 세로 px (+면 아래로)
+     */
+    private void panBy(double dx, double dy) {
+        stopAnimation();
+        Point2D c = new Point2D.Double(getWidth() / 2.0, getHeight() / 2.0);
+        Point2D from = toWorld(c);
+        Point2D to = toWorld(new Point2D.Double(c.getX() + dx, c.getY() + dy));
+        Point2D center = worldCenter();
+        setTransform(centeredOn(k, center.getX() + from.getX() - to.getX(), center.getY() + from.getY() - to.getY()));
+        lastPointer = null;
+        settleTimer.restart();
+    }
+
+    /**
      * Shift+화살표로 기울이거나 돌린다 (Google Maps와 같음): 위·아래 = 기울기 늘리기·줄이기, 왼쪽·오른쪽 = 방향 돌리기.
      * 키를 누르고 있는 동안은 거칠게 그리고, 멈추면 선명하게 다시 그린다.
      *
@@ -959,16 +1003,24 @@ public class MapPanel extends JPanel {
         }
 
         /**
-         * 휠·두 손가락 스크롤로 마우스 위치를 중심으로 확대·축소한다. 휠이 멈추면 settle()로 단계를 정한다.
-         * Shift가 눌린 휠(가로 스크롤)은 쓰지 않는다.
+         * 마우스 휠로 마우스 위치를 중심으로 확대·축소한다. 휠이 멈추면 settle()로 단계를 정한다.
+         * 트랙패드 두 손가락 스크롤은 지도를 옮긴다 (Apple 지도 방식, D-034). 마우스의 가로 휠은 쓰지 않는다.
          *
          * @param e 휠 이벤트
          */
         @Override
         public void mouseWheelMoved(MouseWheelEvent e) {
             double rotation = e.getPreciseWheelRotation();
-            if (e.isShiftDown() || rotation == 0) {
+            if (rotation == 0) {
                 return;
+            }
+            if (TrackpadGestures.isTrackpadScroll(e)) {
+                double[] d = TrackpadGestures.scrollPan(e);
+                panBy(d[0], d[1]);
+                return;
+            }
+            if (e.isShiftDown()) {
+                return;   // 마우스의 가로 휠은 쓰지 않는다
             }
             stopAnimation();
             zoomAt(e.getPoint(), Math.pow(2, (SCROLL_DOWN_ZOOMS_IN ? 1 : -1) * rotation * WHEEL_STEP));

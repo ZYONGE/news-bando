@@ -10,7 +10,10 @@
     <packaging>jar</packaging>
 
     <properties>
-        <maven.compiler.release>25</maven.compiler.release>
+        <!-- java-swing-mac: macOS 트랙패드 API(com.apple.eawt.event)를 쓰려면 add-exports 옵션이 필요한데, release 옵션과는 함께 쓸 수 없어
+             source/target으로 Java 25를 지정한다 (JDK 25로 빌드하는 것은 같다, D-034) -->
+        <maven.compiler.source>25</maven.compiler.source>
+        <maven.compiler.target>25</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     </properties>
 
@@ -50,6 +53,13 @@
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-compiler-plugin</artifactId>
                 <version>3.16.0</version>
+                <configuration>
+                    <compilerArgs>
+                        <!-- macOS 트랙패드 핀치·회전 API (java-swing-mac, D-034) -->
+                        <arg>--add-exports</arg>
+                        <arg>java.desktop/com.apple.eawt.event=ALL-UNNAMED</arg>
+                    </compilerArgs>
+                </configuration>
             </plugin>
             <!-- 라이브러리를 함께 묶은 실행 JAR 하나를 만든다 -->
             <plugin>
@@ -70,6 +80,8 @@
                                     <!-- Java 24+: FlatLaf가 창 꾸미기용 네이티브 라이브러리를 읽을 때 나오는 경고를 없앤다 -->
                                     <manifestEntries>
                                         <Enable-Native-Access>ALL-UNNAMED</Enable-Native-Access>
+                                        <!-- java -jar로 실행할 때 macOS 트랙패드 API를 열어 준다 (java-swing-mac, D-034) -->
+                                        <Add-Exports>java.desktop/com.apple.eawt.event</Add-Exports>
                                     </manifestEntries>
                                 </transformer>
                                 <transformer implementation="org.apache.maven.plugins.shade.resource.ServicesResourceTransformer"/>
