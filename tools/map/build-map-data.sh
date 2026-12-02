@@ -106,4 +106,7 @@ build_level gu "$L3_SIMPLIFY" \
          level = whole ? "sido" : isG ? "gu" : "sigungu",
          parentCode = whole ? null : isG ? city : sido, parentName = whole ? null : isG ? cityName : sidonm'
 
+# 독도(0단계는 울릉도도)를 넣는다: 원본 경계 데이터에서 만든 지도에는 독도가 없다 (D-034)
+python3 -I add_dokdo.py
+
 ls -l "$OUT"

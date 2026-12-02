@@ -12,79 +12,102 @@ import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 
 /**
- * 3D 지도의 지형: 한반도 판의 높이와 해안선 (D-028, D-030, D-032).
+ * 3D 지도의 한반도 모형: 고정된 덩어리 하나 (D-028, D-030, D-034).
+ * <p>
+ * 모형의 높이 = (<b>바탕</b> + <b>큰 흐름의 기복</b>) × <b>해안 경사</b>다. 모형은 하나로 고정되어 있고 높이도 지도 좌표라,
+ * 확대·기울이기는 같은 모형을 다른 거리·각도에서 보는 것뿐이다.
  * <ul>
- *   <li>고도 원본은 NOAA ETOPO 2022를 30초 간격으로 줄이고 다듬은 {@code terrain.bin}이다 (만드는 도구: {@code tools/map/TerrainBuilder.java})</li>
- *   <li>높이는 <b>화면 px</b>로 돌려준다: 가장 높은 곳이 확대·축소와 상관없이 늘 {@link #PEAK_PX}만큼 솟는다 (D-032, 화면 기준 고정 과장)</li>
- *   <li>육지는 바다 위로 {@link #THICKNESS_PX} 두께의 판으로 솟고, 옆면 위쪽 모서리는 {@link #EDGE_RADIUS_PX} 반지름으로 둥글다</li>
- *   <li>지도 밖 육지(중국·일본 등)는 지도 경계 밖이라 높이를 0으로 지운다 (2D 지도에서 바다 색인 곳)</li>
- *   <li>멀리서 볼 때 쓰도록 2배씩 줄인 높이 단계(밉맵)를 미리 만든다</li>
+ *   <li><b>바탕</b>: 내륙의 두께 {@link #THICKNESS_M}</li>
+ *   <li><b>해안 경사</b>: 해안에서 0으로 시작해 안쪽으로 {@link #RAMP_M}만큼 들어가며 1까지 둥글게 오른다. 바탕과 기복에 함께 곱해
+ *       모든 해안이 바다 높이에서 자연스럽게 솟고(옆면을 세우지 않음), 작은 섬은 가운데가 솟은 둥근 언덕이 된다</li>
+ *   <li><b>기복</b>: 고도(NOAA ETOPO 2022를 30초 간격으로 줄인 {@code terrain.bin})를 약 15km 폭으로 크게 흐려 작은 굴곡은 없애고
+ *       동고서저 같은 큰 흐름만 남긴 뒤, 실제의 {@link #HEIGHT_SCALE}배로 과장한다</li>
+ *   <li>지도 밖 육지(중국·일본 등)는 바다처럼 0이다 (2D 지도에서 바다 색인 곳)</li>
+ *   <li>멀리서 볼 때 쓰도록 2배씩 줄인 높이 단계(밉맵)와, 단계마다 칸별 경사 음영(북서쪽 빛)을 미리 만든다</li>
  * </ul>
  * 높이 격자 좌표: 열 = (경도 − 서쪽 끝) / 칸 크기 − 0.5, 행 = (북쪽 끝 − 위도) / 칸 크기 − 0.5 (칸 가운데가 정수).
  */
 public final class Terrain {
 
-    /** 가장 높은 곳이 판 윗면에서 솟는 높이 (화면 px, D-032) */
-    static final double PEAK_PX = 120;
-    /** 육지 판의 두께 (화면 px, D-032 사용자 결정) */
-    static final double THICKNESS_PX = 56;
-    /** 판 옆면 위쪽 모서리를 둥글게 깎는 반지름 (화면 px) */
-    static final double EDGE_RADIUS_PX = 14;
+    /** 기복(큰 흐름) 과장 배율 (D-034) */
+    static final double HEIGHT_SCALE = 30;
+    /** 내륙 바탕의 높이 (m, 과장 없음). 1000×800 창의 남한 화면에서 약 30px */
+    static final double THICKNESS_M = 25_000;
+    /** 해안에서 바탕이 다 솟을 때까지의 거리 (m) */
+    static final double RAMP_M = 50_000;
+    /** 기복을 흐리는 상자 평균의 반지름 (칸, 30초 칸 약 0.9km). 3번 되풀이해 표준편차 약 15km의 흐림이 된다 */
+    private static final int BLUR_RADIUS = 16;
+    private static final int BLUR_PASSES = 3;
+    private static final double EARTH_RADIUS_M = 6_371_000;
+    /** 1m가 지도 좌표로 얼마인지 (메르카토르는 위도마다 다르나, 판이 고르게 솟도록 한반도 가운데 북위 37.5°로 고정) */
+    private static final double UNITS_PER_METER = Math.cosh(GeoJsonReader.project(0, 37.5).getY()) / EARTH_RADIUS_M;
+    private static final double METERS_PER_DEG = 111_320;   // 위도 1°의 길이 (경도 1°는 여기에 cos(위도))
+    // 빛 방향 (북서쪽 위 45°): x 동쪽, y 남쪽, z 위
+    private static final double LIGHT_X = -0.5;
+    private static final double LIGHT_Y = -0.5;
+    private static final double LIGHT_Z = Math.sqrt(0.5);
+    private static final double SHADE_STRENGTH = 0.9;   // 경사 음영 세기
+    private static final double SHADE_MIN = 0.6;
+    private static final double SHADE_MAX = 1.25;
     private static final int MIN_LEVEL_SIZE = 8;   // 줄인 단계가 이보다 작아지면 그만 줄인다
+    /** 해안 거리를 다듬는 상자 평균 반지름 (칸). 격자 모양 거리 변환의 계단이 음영에 지그재그로 보이지 않게 한다 */
+    private static final int COAST_SMOOTH_RADIUS = 3;
+    /** 카메라가 바라보는 높이를 구할 때 쓰는 거친 높이 단계 (칸 약 14km: 화면 가운데가 옮겨 가도 천천히 바뀐다) */
+    private static final int PIVOT_LEVEL = 4;
 
     /**
      * 한 단계의 높이 격자.
      *
-     * @param meters 높이 (m), 북쪽 행부터 서→동
+     * @param height 모형 높이 (지도 좌표), 북쪽 행부터 서→동
+     * @param shade  칸별 음영 (색에 곱할 값, 평평하면 1)
      * @param cols   열 수
      * @param rows   행 수
      * @param cell   칸 크기 (도)
      */
-    private record Grid(float[] meters, int cols, int rows, double cell) {
+    private record Grid(float[] height, float[] shade, int cols, int rows, double cell) {
     }
 
     private final double west;
     private final double north;
     private final List<Grid> levels;
-    private final boolean[] land;     // 가장 세밀한 격자의 칸별 육지 여부 (지형 위 지점 찾기용)
-    private final double pxPerMeter;
-    private final List<Coastline> coasts;
+    private final double maxHeight;
 
     /**
-     * 읽은 높이로 지형을 만든다.
+     * 모형 높이로 지형을 만든다.
      *
-     * @param base   원래 해상도의 격자
-     * @param land   칸별 육지 여부
+     * @param height 원래 해상도의 모형 높이 (지도 좌표)
+     * @param cols   열 수
+     * @param rows   행 수
+     * @param cell   칸 크기 (도)
      * @param west   서쪽 끝 경도
      * @param north  북쪽 끝 위도
-     * @param coasts 단계별 해안선 (0~3)
      */
-    private Terrain(Grid base, boolean[] land, double west, double north, List<Coastline> coasts) {
+    private Terrain(float[] height, int cols, int rows, double cell, double west, double north) {
         this.west = west;
         this.north = north;
-        this.land = land;
-        this.coasts = coasts;
-        this.levels = new ArrayList<>(List.of(base));
-        float max = 1;
-        for (float m : base.meters()) {
-            max = Math.max(max, m);
+        float max = 0;
+        for (float h : height) {
+            max = Math.max(max, h);
         }
-        this.pxPerMeter = PEAK_PX / max;
-        Grid g = base;
+        this.maxHeight = max;
+        this.levels = new ArrayList<>();
+        Grid g = grid(height, cols, rows, cell, north);
+        levels.add(g);
         while (g.cols() / 2 >= MIN_LEVEL_SIZE && g.rows() / 2 >= MIN_LEVEL_SIZE) {
-            g = halve(g);
+            g = halve(g, north);
             levels.add(g);
         }
     }
 
     /**
-     * JAR 안의 고도 파일을 읽고, 지도 지역 밖의 높이를 0으로 지우고, 단계별 해안선을 찾는다 (시작 불러오기 스레드에서 부른다).
+     * JAR 안의 고도 파일을 읽어 모형을 만든다 (시작 불러오기 스레드에서 부른다).
      *
      * @param path   클래스패스 경로 (예: "/data/map/terrain.bin")
-     * @param layers 단계별 지도 레이어
+     * @param layers 단계별 지도 레이어 (가장 세밀한 3단계 레이어를 육지로 본다)
      * @return 지형
      * @throws IOException 파일이 없거나 읽지 못한 경우
      */
@@ -104,16 +127,23 @@ public final class Terrain {
                 meters[i] = in.readShort();
             }
             boolean[] land = landMask(cols, rows, west, north, cell, layers.gu());
+            float[] coast = coastDistance(land, cols, rows, north, cell);
+            for (int i = 0; i < 2; i++) {
+                coast = blur(coast, cols, rows, COAST_SMOOTH_RADIUS);
+            }
             for (int i = 0; i < meters.length; i++) {
-                if (!land[i]) {
-                    meters[i] = 0;
+                meters[i] = land[i] ? meters[i] : 0;
+            }
+            for (int i = 0; i < BLUR_PASSES; i++) {
+                meters = blur(meters, cols, rows, BLUR_RADIUS);
+            }
+            float[] height = new float[cols * rows];
+            for (int i = 0; i < height.length; i++) {
+                if (land[i]) {
+                    height[i] = (float) (ramp(coast[i]) * (THICKNESS_M + meters[i] * HEIGHT_SCALE) * UNITS_PER_METER);
                 }
             }
-            List<Coastline> coasts = new ArrayList<>();
-            for (int level = 0; level < 4; level++) {
-                coasts.add(new Coastline(layers.layer(level)));
-            }
-            return new Terrain(new Grid(meters, cols, rows, cell), land, west, north, coasts);
+            return new Terrain(height, cols, rows, cell, west, north);
         }
     }
 
@@ -125,7 +155,7 @@ public final class Terrain {
      * @param west    서쪽 끝 경도
      * @param north   북쪽 끝 위도
      * @param cell    칸 크기 (도)
-     * @param regions 육지로 볼 지역들 (가장 세밀한 3단계 레이어)
+     * @param regions 육지로 볼 지역들
      * @return 칸별 육지 여부
      */
     private static boolean[] landMask(int cols, int rows, double west, double north, double cell,
@@ -160,44 +190,269 @@ public final class Terrain {
     }
 
     /**
+     * 육지 칸마다 가장 가까운 바다까지의 거리를 구한다 (m). 이웃 8칸으로 앞뒤 두 번 훑는 거리 변환이다 (오차 수 %).
+     * 바다와 맞닿은 칸은 칸 반 개 거리(해안선이 칸 가장자리에 있다고 봄)에서 시작한다.
+     *
+     * @param land  칸별 육지 여부
+     * @param cols  열 수
+     * @param rows  행 수
+     * @param north 북쪽 끝 위도
+     * @param cell  칸 크기 (도)
+     * @return 칸별 거리 (m), 바다는 0
+     */
+    private static float[] coastDistance(boolean[] land, int cols, int rows, double north, double cell) {
+        float[] d = new float[cols * rows];
+        Arrays.fill(d, Float.MAX_VALUE / 2);
+        double dy = cell * METERS_PER_DEG;
+        for (int i = 0; i < d.length; i++) {
+            if (!land[i]) {
+                d[i] = (float) (-dy / 2);   // 바다 칸: 이웃 육지가 칸 반 개 거리에서 시작하도록
+            }
+        }
+        for (int pass = 0; pass < 2; pass++) {
+            boolean forward = pass == 0;
+            for (int rr = 0; rr < rows; rr++) {
+                int r = forward ? rr : rows - 1 - rr;
+                int pr = forward ? r - 1 : r + 1;   // 이미 훑은 쪽 행
+                double dx = dy * Math.cos(Math.toRadians(north - (r + 0.5) * cell));
+                double diag = Math.hypot(dx, dy);
+                for (int cc = 0; cc < cols; cc++) {
+                    int c = forward ? cc : cols - 1 - cc;
+                    int pc = forward ? c - 1 : c + 1;
+                    int i = r * cols + c;
+                    if (!land[i]) {
+                        continue;
+                    }
+                    double best = d[i];
+                    if (pc >= 0 && pc < cols) {
+                        best = Math.min(best, d[r * cols + pc] + dx);
+                    }
+                    if (pr >= 0 && pr < rows) {
+                        best = Math.min(best, d[pr * cols + c] + dy);
+                        if (pc >= 0 && pc < cols) {
+                            best = Math.min(best, d[pr * cols + pc] + diag);
+                        }
+                        int nc = forward ? c + 1 : c - 1;
+                        if (nc >= 0 && nc < cols) {
+                            best = Math.min(best, d[pr * cols + nc] + diag);
+                        }
+                    }
+                    d[i] = (float) best;
+                }
+            }
+        }
+        for (int i = 0; i < d.length; i++) {
+            d[i] = Math.max(0, d[i]);
+        }
+        return d;
+    }
+
+    /**
+     * 해안에서의 거리에 따른 경사 비율. 해안(0)에서 오르기 시작해 {@link #RAMP_M}에서 1로 평평해진다 (사인 곡선의 4분의 1).
+     * 반지름이 수 km인 섬은 가운데가 솟은 반구에 가까운 언덕이 된다.
+     *
+     * @param distance 해안까지 거리 (m)
+     * @return 0~1
+     */
+    private static double ramp(double distance) {
+        return Math.sin(Math.PI / 2 * Math.min(distance, RAMP_M) / RAMP_M);
+    }
+
+    /**
+     * 가로·세로로 상자 평균을 한 번씩 낸다 (가장자리는 있는 칸만).
+     *
+     * @param v      값
+     * @param cols   열 수
+     * @param rows   행 수
+     * @param radius 상자 반지름 (칸)
+     * @return 흐린 값
+     */
+    private static float[] blur(float[] v, int cols, int rows, int radius) {
+        float[] tmp = new float[v.length];
+        for (int r = 0; r < rows; r++) {
+            boxLine(v, tmp, r * cols, 1, cols, radius);
+        }
+        float[] out = new float[v.length];
+        for (int c = 0; c < cols; c++) {
+            boxLine(tmp, out, c, cols, rows, radius);
+        }
+        return out;
+    }
+
+    /**
+     * 한 줄(행이나 열)에 상자 평균을 낸다. 누적 합을 밀어 가며 칸마다 한 번에 구한다.
+     *
+     * @param in     입력
+     * @param out    결과
+     * @param start  줄의 첫 칸 순번
+     * @param stride 다음 칸까지의 순번 차
+     * @param n      줄의 칸 수
+     * @param radius 상자 반지름
+     */
+    private static void boxLine(float[] in, float[] out, int start, int stride, int n, int radius) {
+        double sum = 0;
+        int count = 0;
+        for (int i = 0; i < Math.min(radius, n); i++) {
+            sum += in[start + i * stride];
+            count++;
+        }
+        for (int i = 0; i < n; i++) {
+            int add = i + radius;
+            int drop = i - radius - 1;
+            if (add < n) {
+                sum += in[start + add * stride];
+                count++;
+            }
+            if (drop >= 0) {
+                sum -= in[start + drop * stride];
+                count--;
+            }
+            out[start + i * stride] = (float) (sum / count);
+        }
+    }
+
+    /**
+     * 높이로 격자를 만들고 칸별 음영을 구한다. 이웃 칸과의 높이 차로 경사를 구해 빛 방향과 비교한다.
+     *
+     * @param height 모형 높이 (지도 좌표)
+     * @param cols   열 수
+     * @param rows   행 수
+     * @param cell   칸 크기 (도)
+     * @param north  북쪽 끝 위도
+     * @return 격자
+     */
+    private static Grid grid(float[] height, int cols, int rows, double cell, double north) {
+        float[] shade = new float[height.length];
+        double dx = Math.toRadians(cell);   // 가로 한 칸 (지도 좌표)
+        for (int r = 0; r < rows; r++) {
+            double dy = dx / Math.cos(Math.toRadians(north - (r + 0.5) * cell));   // 메르카토르 세로 한 칸
+            int t = Math.max(0, r - 1);
+            int b = Math.min(rows - 1, r + 1);
+            for (int c = 0; c < cols; c++) {
+                int l = Math.max(0, c - 1);
+                int rt = Math.min(cols - 1, c + 1);
+                double gx = (height[r * cols + rt] - height[r * cols + l]) / ((rt - l) * dx);
+                double gy = (height[b * cols + c] - height[t * cols + c]) / ((b - t) * dy);
+                double dot = (-gx * LIGHT_X - gy * LIGHT_Y + LIGHT_Z) / Math.sqrt(gx * gx + gy * gy + 1);
+                shade[r * cols + c] = (float) Math.max(SHADE_MIN, Math.min(SHADE_MAX, 1 + SHADE_STRENGTH * (dot - LIGHT_Z)));
+            }
+        }
+        return new Grid(height, shade, cols, rows, cell);
+    }
+
+    /**
      * 격자를 가로·세로 절반으로 줄인다 (2×2칸 평균).
      *
-     * @param g 줄일 격자
+     * @param g     줄일 격자
+     * @param north 북쪽 끝 위도
      * @return 절반 격자
      */
-    private static Grid halve(Grid g) {
+    private static Grid halve(Grid g, double north) {
         int cols = g.cols() / 2;
         int rows = g.rows() / 2;
         float[] out = new float[cols * rows];
+        float[] h = g.height();
         for (int r = 0; r < rows; r++) {
             for (int c = 0; c < cols; c++) {
                 int i = 2 * r * g.cols() + 2 * c;
-                out[r * cols + c] = (g.meters()[i] + g.meters()[i + 1]
-                        + g.meters()[i + g.cols()] + g.meters()[i + g.cols() + 1]) / 4;
+                out[r * cols + c] = (h[i] + h[i + 1] + h[i + g.cols()] + h[i + g.cols() + 1]) / 4;
             }
         }
-        return new Grid(out, cols, rows, g.cell() * 2);
+        return grid(out, cols, rows, g.cell() * 2, north);
     }
 
     /**
-     * 단계의 해안선을 돌려준다.
+     * 길이(m)를 지도 좌표 길이로 바꾼다 (한반도 가운데 북위 37.5° 기준).
      *
-     * @param level 지도 단계 0~3
-     * @return 해안선
+     * @param meters 길이 (m)
+     * @return 지도 좌표 길이
      */
-    Coastline coast(int level) {
-        return coasts.get(level);
+    static double units(double meters) {
+        return meters * UNITS_PER_METER;
     }
 
     /**
-     * 지도 좌표 간격에 맞는 높이 단계를 고른다. 칸이 간격보다 크지 않은 가장 거친 단계다.
+     * 내륙 바탕 높이를 돌려준다.
+     *
+     * @return 높이 (지도 좌표)
+     */
+    double thickness() {
+        return THICKNESS_M * UNITS_PER_METER;
+    }
+
+    /**
+     * 카메라가 바라볼 높이: 화면 가운데 땅의 높이를 거친 높이 단계에서 구한다. 거칠게 구해 화면을 옮겨도 천천히 부드럽게 바뀌고,
+     * 해안 가까이처럼 낮은 곳을 볼 때도 카메라가 땅 위를 중심으로 돈다.
+     *
+     * @param x 화면 가운데 지도 좌표 x
+     * @param y 화면 가운데 지도 좌표 y
+     * @return 높이 (지도 좌표)
+     */
+    double pivotAt(double x, double y) {
+        int level = Math.min(PIVOT_LEVEL, levels.size() - 1);
+        return heightAt(colAt(x, level), rowAt(y, level), level);
+    }
+
+    /**
+     * 한 점 둘레(반지름 안)에서 가장 높은 곳을 구한다 (최대 확대를 정할 때 쓴다).
+     *
+     * @param x      지도 좌표 x
+     * @param y      지도 좌표 y
+     * @param radius 반지름 (지도 좌표)
+     * @return 높이 (지도 좌표)
+     */
+    double maxNear(double x, double y, double radius) {
+        Grid g = levels.get(0);
+        int c0 = Math.max(0, (int) Math.floor(colAt(x - radius, 0)));
+        int c1 = Math.min(g.cols() - 1, (int) Math.ceil(colAt(x + radius, 0)));
+        int r0 = Math.max(0, (int) Math.floor(rowAt(y - radius, 0)));
+        int r1 = Math.min(g.rows() - 1, (int) Math.ceil(rowAt(y + radius, 0)));
+        float max = 0;
+        for (int r = r0; r <= r1; r++) {
+            for (int c = c0; c <= c1; c++) {
+                max = Math.max(max, g.height()[r * g.cols() + c]);
+            }
+        }
+        return max;
+    }
+
+    /**
+     * 가장 높은 곳의 높이.
+     *
+     * @return 높이 (지도 좌표)
+     */
+    double maxHeight() {
+        return maxHeight;
+    }
+
+    /**
+     * 카메라가 바라보는 높이 위로 가장 높이 솟은 곳 (최대 확대를 정할 때 쓴다).
+     *
+     * @return 높이 (지도 좌표)
+     */
+    double maxRelief() {
+        return Math.max(maxHeight - thickness(), thickness() * 0.1);
+    }
+
+    /**
+     * 높이 단계 수를 돌려준다.
+     *
+     * @return 단계 수
+     */
+    int levelCount() {
+        return levels.size();
+    }
+
+    /**
+     * 지도 좌표 간격에 맞는 높이 단계를 소수로 고른다. 정수 부분 단계와 다음 단계를 소수 부분만큼 섞어 쓰면
+     * 확대·축소할 때 단계가 바뀌는 곳에서 모양이 튀지 않는다.
      *
      * @param step 지도 좌표 간격
-     * @return 단계 번호 (0이 가장 세밀함)
+     * @return 단계 (0이 가장 세밀함, 0 ~ 단계 수 − 1)
      */
-    int levelFor(double step) {
+    double levelFor(double step) {
         double cell = Math.toRadians(levels.get(0).cell());
-        int level = (int) Math.floor(Math.log(step / cell) / Math.log(2));
+        double level = Math.log(step / cell) / Math.log(2);
         return Math.max(0, Math.min(levels.size() - 1, level));
     }
 
@@ -225,49 +480,52 @@ public final class Terrain {
     }
 
     /**
-     * 격자 좌표의 지형 기복을 둘레 네 칸에서 이어 구한다 (쌍선형 보간). 격자 밖은 0이다.
+     * 격자 좌표의 모형 높이를 둘레 네 칸에서 이어 구한다 (쌍선형 보간). 격자 밖은 0(바다)이다.
      *
      * @param col   열 좌표
      * @param row   행 좌표
      * @param level 높이 단계
-     * @return 판 윗면에서 솟은 높이 (화면 px)
+     * @return 높이 (지도 좌표)
      */
-    double reliefAt(double col, double row, int level) {
+    double heightAt(double col, double row, int level) {
         Grid g = levels.get(level);
+        return interpolate(g.height(), g, col, row, 0);
+    }
+
+    /**
+     * 격자 좌표의 음영을 둘레 네 칸에서 이어 구한다. 격자 밖은 1(평평)이다.
+     *
+     * @param col   열 좌표
+     * @param row   행 좌표
+     * @param level 높이 단계
+     * @return 색에 곱할 값
+     */
+    double shadeAt(double col, double row, int level) {
+        Grid g = levels.get(level);
+        return interpolate(g.shade(), g, col, row, 1);
+    }
+
+    /**
+     * 칸 값 배열에서 격자 좌표의 값을 쌍선형 보간으로 구한다.
+     *
+     * @param values  칸 값 (격자 크기)
+     * @param g       격자
+     * @param col     열 좌표
+     * @param row     행 좌표
+     * @param outside 격자 밖의 값
+     * @return 보간한 값
+     */
+    private static double interpolate(float[] values, Grid g, double col, double row, double outside) {
         if (col < 0 || row < 0 || col > g.cols() - 1 || row > g.rows() - 1) {
-            return 0;
+            return outside;
         }
         int c = Math.min((int) col, g.cols() - 2);
         int r = Math.min((int) row, g.rows() - 2);
         double fc = col - c;
         double fr = row - r;
         int i = r * g.cols() + c;
-        float[] m = g.meters();
-        double top = m[i] + (m[i + 1] - m[i]) * fc;
-        double bottom = m[i + g.cols()] + (m[i + g.cols() + 1] - m[i + g.cols()]) * fc;
-        return (top + (bottom - top) * fr) * pxPerMeter;
-    }
-
-    /**
-     * 지도 좌표 한 점이 육지(판 위)인지 알려 준다 (화면 점에서 지형을 찾을 때 쓴다, 고도 격자 한 칸 단위).
-     *
-     * @param x 지도 좌표 x
-     * @param y 지도 좌표 y
-     * @return 육지면 true
-     */
-    boolean isLand(double x, double y) {
-        Grid g = levels.get(0);
-        int c = (int) Math.round(colAt(x, 0));
-        int r = (int) Math.round(rowAt(y, 0));
-        return c >= 0 && r >= 0 && c < g.cols() && r < g.rows() && land[r * g.cols() + c];
-    }
-
-    /**
-     * 가장 높은 곳의 높이 (화면 점에서 지형을 찾을 때 시작 높이로 쓴다).
-     *
-     * @return 높이 (화면 px)
-     */
-    double maxHeight() {
-        return THICKNESS_PX + PEAK_PX;
+        double top = values[i] + (values[i + 1] - values[i]) * fc;
+        double bottom = values[i + g.cols()] + (values[i + g.cols() + 1] - values[i + g.cols()]) * fc;
+        return top + (bottom - top) * fr;
     }
 }

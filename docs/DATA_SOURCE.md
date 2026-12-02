@@ -123,8 +123,9 @@
   - 주소: https://www.ngdc.noaa.gov/mgg/global/relief/ETOPO2022/data/15s/15s_surface_elev_gtif/ETOPO_2022_v1_15s_N45E120_surface.tif
   - SHA-256: `6468864758e6eab87a6d5349280d5eab1764a1e239d8e944159b6eeb2396bf9a`
   - 저장 위치: `tools/map/source/` (`.gitignore` 대상)
-- 가공 (D-031, 도구 `tools/map/TerrainBuilder.java`, 실행 `java tools/map/TerrainBuilder.java`): 북위 33.0~43.2°·동경 124.0~131.0°만 읽어 2×2칸 평균으로 30초(약 900m) 간격으로 줄이고, 바다(0m 미만)는 0으로, 3×3 평균 2번으로 둥글게 다듬어 `src/main/resources/data/map/terrain.bin`(840×1224칸, int16 m, 약 2MB)으로 넣는다. 다듬기 때문에 봉우리가 낮아진다(예: 백두산 약 2,224m, 한라산 약 1,619m)
-- 프로그램에서: 지도 지역(3단계 레이어) 밖의 육지(중국·일본 등)는 높이를 0으로 지우고, 가장 높은 곳이 화면에서 120px로 솟게 과장해 로우 폴리 판으로 그린다 (D-032)
+- 가공 (D-031, 도구 `tools/map/TerrainBuilder.java`, 실행 `java tools/map/TerrainBuilder.java`): 북위 33.0~43.2°·동경 124.0~132.0°(독도까지, D-034)만 읽어 2×2칸 평균으로 30초(약 900m) 간격으로 줄이고, 바다(0m 미만)는 0으로, 3×3 평균 2번으로 둥글게 다듬어 `src/main/resources/data/map/terrain.bin`(960×1224칸, int16 m, 약 2.3MB)으로 넣는다. 다듬기 때문에 봉우리가 낮아진다(예: 백두산 약 2,224m, 한라산 약 1,619m)
+- 프로그램에서 (D-034): 지도 지역(3단계 레이어) 밖의 육지(중국·일본 등)는 바다로 보고, 고도를 약 15km 폭으로 크게 흐려 큰 흐름(동고서저)만 남긴 뒤 30배로 과장한다. 여기에 내륙 바탕(25km)을 더하고 해안에서 50km 안쪽까지 둥글게 낮춘다
+- **독도 위치** (D-034): 이 타일에서 높이 20m보다 높은 칸(37.2313~37.2479°N, 131.8521~131.8646°E 칸 가운데, 가장 높은 칸 146m)을 감싸는 타원을 지도에 독도로 넣는다 (`tools/map/add_dokdo.py`). 외교부 독도 누리집 https://dokdo.mofa.go.kr/kor/introduce/location.jsp (2026-12-02 확인)에는 좌표가 없고 동도 98.6m·73,297m², 서도 168.5m·88,740m²(원본 출처 국토교통부 브이월드)만 있어 위치 근거로 쓰지 않았다
 - 화면 표기: 정보 탭 "데이터 출처"에 위 인용 문구를 적는다
 
 ## 뉴스 헤드라인

@@ -1,6 +1,5 @@
 package com.newsbando.map;
 
-import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
@@ -54,7 +53,9 @@ import com.newsbando.region.RegionDirectory;
  *   <li>휠: 위로 확대, 아래로 축소 (Google Maps와 같음) / 드래그: 이동. 손을 떼면 배율과 위치로 단계를 정하고 그 지역이 가운데에 꽉 차게 맞춘다.</li>
  *   <li>클릭: 하위 지역이 있으면 들어가고, 없으면 그 지역을 고른다(뉴스 목록을 좁힌다).</li>
  *   <li>키보드: Tab·Shift+Tab으로 지역 고르기, Enter·스페이스로 클릭과 같은 동작.</li>
- *   <li>3D (D-028, D-030, D-032): 두꺼운 판 위에 기복을 과장한 로우 폴리 지형으로 그린다 (높이·두께·면 크기는 화면 px로 일정).
+ *   <li>3D (D-028, D-030, D-034): 고정된 한반도 모형(해안에서 둥글게 솟는 바탕 + 동고서저의 큰 흐름을 30배로 과장, 매끈한 겉면)
+ *       하나를 카메라로 본다.
+ *       확대·축소·기울이기·돌리기는 같은 모형을 다른 거리·각도에서 보는 것뿐이다.
  *       Shift+위아래 드래그·Shift+위아래 화살표로 기울이고(0~60°), Shift+좌우 드래그·Shift+좌우 화살표로 돌린다 (Google Maps와 같음).
  *       단계가 바뀌어도 기울기·방향은 그대로다.</li>
  * </ul>
@@ -82,7 +83,10 @@ public class MapPanel extends JPanel {
     private static final double KEY_ANGLE = Math.toRadians(5);  // Shift+화살표 한 번에 기울이기·돌리기 각도
     private static final double ANGLE_PER_PX = Math.toRadians(0.4);   // Shift+드래그 1px당 각도
     private static final int SHARP_DELAY_MS = 150;              // 키로 돌린 뒤 이만큼 멈추면 선명하게 다시 그림
-    private static final double FACET_PX = 24;                  // 로우 폴리 면(삼각형) 한 변의 화면 크기 (D-032)
+    private static final double MESH_PX = 4;                    // 멈춰 있을 때 윗면 격자 한 칸의 화면 크기
+    private static final double MESH_PX_MOVING = 8;             // 움직이는 동안 격자 한 칸 크기 (빠르게)
+    private static final double MAX_RELIEF_OF_DISTANCE = 0.6;   // 둘레의 가장 높은 곳이 카메라 거리의 이 비율을 넘지 않게 최대 확대를 정함
+    private static final double NEAR_RADIUS_M = 40_000;         // 최대 확대를 정할 때 살펴보는 둘레 반지름 (m)
     private static final int MAX_DRAPE_PIXELS = 6_000_000;      // 지역 그림(드레이프) 최대 픽셀 수 (메모리 약 24MB)
 
     private static final Color SEA = new Color(0xf7f9fb);
@@ -92,7 +96,6 @@ public class MapPanel extends JPanel {
     private static final Color REGION_SELECTED = new Color(0xd9822b);
     private static final Color CONTEXT_FILL = new Color(0xf3f0e7);
     private static final Color CONTEXT_STROKE = new Color(0xc9c1ad);
-    private static final Color WALL = new Color(0xb5a888);       // 판 옆면·둥근 모서리
     private static final Color LABEL = new Color(0x5e564a);     // 지역 색 위에서 명암비 4.5:1 이상
     private static final Color FOCUS = new Color(0x2b2620);
     private static final Color TOOLTIP_BG = new Color(43, 38, 32, 217);
@@ -540,7 +543,8 @@ public class MapPanel extends JPanel {
      * @return 카메라
      */
     private Camera camera() {
-        return new Camera(k, tx, ty, pitch, bearing, getWidth(), getHeight());
+        Point2D c = worldCenter();
+        return new Camera(k, tx, ty, pitch, bearing, getWidth(), getHeight(), terrain.pivotAt(c.getX(), c.getY()));
     }
 
     /**
@@ -560,8 +564,7 @@ public class MapPanel extends JPanel {
      * @return 지도 좌표
      */
     private Point2D pickAt(Point2D p) {
-        return camera().pick(p.getX(), p.getY(), terrain.maxHeight(),
-                (x, y) -> terrain.isLand(x, y) ? renderer.surfaceHeight(x, y) : 0);
+        return camera().pick(p.getX(), p.getY(), terrain.maxHeight(), renderer::surfaceHeight);
     }
 
     /**
@@ -622,7 +625,8 @@ public class MapPanel extends JPanel {
     }
 
     /**
-     * 화면의 한 점을 중심으로 확대·축소한다. 배율은 한반도 전체의 절반부터 1단계의 400배까지로 제한한다.
+     * 화면의 한 점을 중심으로 확대·축소한다. 배율은 한반도 전체의 절반부터, 가장 높은 산이 카메라에 닿지 않는 배율까지로 제한한다
+     * (D-034: 모형이 고정되어 있어 가까이 갈수록 산이 커 보인다. 그래도 지금 단계의 기준 화면보다는 더 볼 수 있게 한다).
      * 그 점 아래의 땅이 그대로 그 점에 남도록 화면 가운데의 지도 좌표를 옮긴다 (기울이거나 돌려도 같다).
      *
      * @param p      중심 화면 좌표
@@ -630,7 +634,12 @@ public class MapPanel extends JPanel {
      */
     private void zoomAt(Point p, double factor) {
         double minK = home(MapView.PENINSULA)[0] * 0.5;
-        double maxK = home(MapView.KOREA)[0] * 400;
+        Point2D center = worldCenter();
+        double near = Terrain.units(NEAR_RADIUS_M);
+        double rise = terrain.maxNear(center.getX(), center.getY(), near) - terrain.pivotAt(center.getX(), center.getY());
+        double maxK = Math.max(MAX_RELIEF_OF_DISTANCE * Camera.DISTANCE_PER_HEIGHT * getHeight()
+                        / Math.max(rise, terrain.thickness() * 0.2),
+                home(view)[0] * ZOOM_IN_STEP);
         double nk = Math.max(minK, Math.min(maxK, k * factor));
         Point2D w = toWorld(p);
         Point2D c = worldCenter();
@@ -1020,8 +1029,8 @@ public class MapPanel extends JPanel {
         updateDrape(cam, moving);
         double[] key = {k, tx, ty, pitch, bearing, getWidth(), getHeight(), scale, drape.scale(), drape.x0()};
         if (frame == null || !Arrays.equals(key, frameKey) || !view.sameAs(frameView)) {
-            frame = renderer.render(cam, terrain, terrain.coast(view.level()), drape, getWidth(), getHeight(), scale,
-                    FACET_PX, SEA.getRGB(), WALL.getRGB());
+            frame = renderer.render(cam, terrain, drape, getWidth(), getHeight(), scale,
+                    moving ? MESH_PX_MOVING : MESH_PX, SEA.getRGB());
             frameKey = key;
             frameView = view;
         }
@@ -1053,7 +1062,7 @@ public class MapPanel extends JPanel {
         double want = Math.min(k * deviceScale, Math.sqrt(MAX_DRAPE_PIXELS / (area.getWidth() * area.getHeight())));
         boolean stale = drape == null || !view.sameAs(drapeView) || !drape.bounds().contains(need)
                 || (moving ? drape.scale() < want / 2
-                        : Math.abs(drape.scale() / want - 1) > 0.01 || Math.abs(drape.worldPerPx() * k - 1) > 1e-6);
+                        : Math.abs(drape.scale() / want - 1) > 0.01);
         if (stale) {
             renderDrape(area, want);
         }
@@ -1061,7 +1070,7 @@ public class MapPanel extends JPanel {
 
     /**
      * 지금 단계의 지역 그림을 지도 좌표 사각형에 그린다. 선 굵기는 화면 가운데의 화면 px 기준으로 2D와 같다.
-     * 바다는 투명하게 두고, 해안선 둘레(둥근 모서리 자리)도 투명하게 지워 판 옆면의 둥근 모서리가 보이게 한다.
+     * 바다는 투명하게 둔다 (렌더러가 바다 색으로 칠한다).
      *
      * @param area  그릴 지도 좌표 범위
      * @param scale 지도 좌표 1당 픽셀 수
@@ -1076,16 +1085,11 @@ public class MapPanel extends JPanel {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             AffineTransform at = new AffineTransform(k, 0, 0, k, -area.getX() * k, -area.getY() * k);
             paintRegions(g, at, area);
-            // 둥근 모서리 폭만큼 해안선 안쪽을 지운다 (3px 덜 지워 윗면이 모서리 끝을 살짝 덮어 틈이 없게 한다)
-            g.setComposite(AlphaComposite.Clear);
-            g.setStroke(new BasicStroke((float) (Terrain.EDGE_RADIUS_PX - 3) * 2, BasicStroke.CAP_ROUND,
-                    BasicStroke.JOIN_ROUND));   // 둥근 끝: 선분마다 따로 그려도 지우는 폭이 어디서나 같다
-            g.draw(at.createTransformedShape(terrain.coast(view.level()).path));
         } finally {
             g.dispose();
         }
         int[] pixels = ((DataBufferInt) image.getRaster().getDataBuffer()).getData();
-        drape = new TerrainRenderer.Drape(pixels, w, h, area.getX(), area.getY(), scale, 1 / k);
+        drape = new TerrainRenderer.Drape(pixels, w, h, area.getX(), area.getY(), scale);
         drapeView = view;
     }
 

@@ -12,7 +12,7 @@ import java.util.zip.Inflater;
 /**
  * 개발 도구: NOAA ETOPO 2022 15초 고도 타일에서 한반도 범위만 잘라 3D 지도용 고도 파일(terrain.bin)을 만든다 (D-030).
  * <ol>
- *   <li>북위 33.0~43.2°, 동경 124.0~131.0° 범위만 읽는다</li>
+ *   <li>북위 33.0~43.2°, 동경 124.0~132.0° 범위만 읽는다 (독도 131.86°까지 들어가게, D-034)</li>
  *   <li>15초 칸 2×2개를 평균해 30초(약 900m) 간격으로 줄인다</li>
  *   <li>바다(0m 미만)는 0으로 한다. 지도 밖 육지(중국·일본 등)는 프로그램이 지도 경계로 지운다</li>
  *   <li>3×3 평균을 SMOOTH_PASSES번 되풀이해 둥글게 다듬는다 (경계를 둥글게 다듬는 지도 스타일에 맞춤)</li>
@@ -32,7 +32,7 @@ public class TerrainBuilder {
     private static final double TILE_NORTH = 45.0;     // 원본의 북쪽 끝 위도
     private static final int CELLS_PER_DEG = 240;      // 15초 = 1/240도
     private static final double WEST = 124.0;
-    private static final double EAST = 131.0;
+    private static final double EAST = 132.0;
     private static final double SOUTH = 33.0;
     private static final double NORTH = 43.2;
     private static final int FACTOR = 2;               // 15초 → 30초

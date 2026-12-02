@@ -86,12 +86,12 @@ news-bando/
 │   │   └── info/     # 정보 탭, ERD 그림
 │   └── resources/
 │       ├── data/map/*.geojson            # 지도 4단계 (peninsula, sido, sigungu, gu)
-│       ├── data/map/terrain.bin          # 3D 지형 고도 (NOAA ETOPO 2022 가공, 30초 간격)
+│       ├── data/map/terrain.bin          # 3D 지형 고도 (NOAA ETOPO 2022 가공, 30초 간격, 동경 124~132°)
 │       ├── db/schema.sql                 # 테이블 14개 정의
 │       ├── db/data.sql                   # 시드 데이터 (지역·언론사·헤드라인 등)
 │       ├── secret.properties.example     # MySQL 접속 정보 예시 (복사해 secret.properties로)
 │       └── info/                         # 정보 탭 메뉴(sections.txt)·글(*.html)·쓰는 법(README.md)
-├── tools/map/                            # 지도 GeoJSON·regions.csv·terrain.bin 생성 도구 (개발 도구)
+├── tools/map/                            # 지도 GeoJSON(독도 넣기 포함)·regions.csv·terrain.bin 생성 도구 (개발 도구)
 ├── tools/dist/                           # 배포판 만들기 (macOS·Windows)
 ├── docs/                                 # 결정 문서, 명세, ERD 그림, 데이터 출처, 헤드라인 원본
 ├── CLAUDE.md
@@ -169,7 +169,7 @@ INSERT INTO headline (id, region_code, press_id, category_id, news_date, title) 
 원본 파일(경계 두 개, 고도 하나)을 `tools/map/source/`에 받은 뒤 실행합니다. 받는 주소는 [docs/DATA_SOURCE.md](docs/DATA_SOURCE.md)에 있습니다.
 
 ```bash
-tools/map/build-map-data.sh                  # src/main/resources/data/map/*.geojson
+tools/map/build-map-data.sh                  # src/main/resources/data/map/*.geojson (마지막에 add_dokdo.py로 독도를 넣음)
 python3 -I tools/map/make_regions_csv.py     # tools/map/regions.csv (지도 도구용, data.sql의 region과 같은 목록)
 java tools/map/TerrainBuilder.java           # src/main/resources/data/map/terrain.bin (3D 지형 고도, Java 25)
 ```

@@ -14,7 +14,8 @@
 <p>NOAA National Centers for Environmental Information. 2022: ETOPO 2022 15 Arc-Second Global Relief Model. NOAA National Centers for Environmental Information. DOI: 10.25921/fd45-gt74. Accessed 2026-12-01.</p>
 <ul>
   <li>이용 조건: CC0 1.0 (NOAA가 저작권을 포기). 정확성을 보증하지 않으며 항해용이 아닙니다.</li>
-  <li>이 프로젝트에서 더 가공함: 한반도 범위만 잘라 30초(약 900m) 간격으로 줄이고 둥글게 다듬음, 지도 밖 육지는 0으로 지움, 가장 높은 곳이 화면에서 120px로 솟게 과장 (<code>tools/map/TerrainBuilder.java</code>)</li>
+  <li>이 프로젝트에서 더 가공함: 한반도 범위만 잘라 30초(약 900m) 간격으로 줄이고 다듬음(<code>tools/map/TerrainBuilder.java</code>). 프로그램에서 지도 밖 육지는 바다로 보고, 약 15km 폭으로 크게 흐려 큰 흐름만 30배로 과장, 해안에서 둥글게 솟게 함</li>
+  <li>독도: 지도 경계 데이터에 없어, 이 고도 자료에서 높이 20m보다 높은 칸들을 감싸는 둥근 섬으로 넣었습니다 (<code>tools/map/add_dokdo.py</code>)</li>
 </ul>
 
 <h3>북한 경계</h3>
