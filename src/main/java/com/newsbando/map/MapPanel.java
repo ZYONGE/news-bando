@@ -84,18 +84,25 @@ public class MapPanel extends JPanel {
     private static final double MAX_RELIEF_OF_DISTANCE = 0.6;   // 둘레의 가장 높은 곳이 카메라 거리의 이 비율을 넘지 않게 최대 확대를 정함
     private static final double NEAR_RADIUS_M = 40_000;         // 최대 확대를 정할 때 살펴보는 둘레 반지름 (m)
 
-    private static final Color SEA = new Color(0xf7f9fb);
-    private static final Color REGION_FILL = new Color(0xe8e2d0);
-    private static final Color REGION_STROKE = new Color(0x6b6355);
+    private static final Color SEA = new Color(0xd6eaf8);         // 연파랑 바다·바탕 (D-039)
+    private static final Color REGION_FILL = new Color(0xd4eabf); // 연초록 한반도 (D-039)
+    private static final Color REGION_STROKE = new Color(0x55664a);
     private static final Color REGION_HOVER = new Color(0xf2b84b);
     private static final Color REGION_SELECTED = new Color(0xd9822b);
-    private static final Color CONTEXT_FILL = new Color(0xf3f0e7);
-    private static final Color CONTEXT_STROKE = new Color(0xc9c1ad);
-    private static final Color LABEL = new Color(0x5e564a);     // 지역 색 위에서 명암비 4.5:1 이상
+    private static final Color CONTEXT_FILL = new Color(0xe5f1d8); // 흐린 배경 지역: 더 연한 초록
+    private static final Color CONTEXT_STROKE = new Color(0xb2c7a0);
+    private static final Color LABEL = new Color(0x36412e);     // 지역 색 위에서 명암비 4.5:1 이상 (음영이 진한 곳 포함)
     private static final Color FOCUS = new Color(0x2b2620);
     private static final Color TOOLTIP_BG = new Color(43, 38, 32, 217);
     private static final Color HINT_BG = new Color(255, 255, 255, 217);
     private static final Color MUTED = new Color(0x7a7266);
+    private static final Color GRID = new Color(0x9cc3e4);       // 바다의 위도·경도 격자 (D-040)
+    private static final double GRID_COARSEST_DEG = 4;          // 가장 굵은 격자 간격 (도). 확대할수록 반씩 잘게 나뉜다
+    private static final int GRID_LEVELS = 7;                   // 4° → 2° → … → 0.0625°
+    private static final double GRID_FADE_FROM_PX = 24;         // 격자 간격이 이 화면 px보다 좁으면 보이지 않고
+    private static final double GRID_FADE_TO_PX = 96;           // 이만큼 넓어지면 다 보인다 (그 사이는 서서히)
+    private static final int GRID_ALPHA = 150;                  // 다 보일 때 불투명도
+    private static final int GRID_SEGMENTS = 24;                // 격자선 하나를 나눠 투영하는 마디 수
 
     private static final Stroke THIN = new BasicStroke(1f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
     private static final Stroke OUTLINE = new BasicStroke(5f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND);
@@ -1036,6 +1043,7 @@ public class MapPanel extends JPanel {
             Rectangle2D seen = TerrainRenderer.visibleGround(cam, getWidth(), getHeight());
             double margin = Math.max(seen.getWidth(), seen.getHeight()) * 0.5;
             seen.setRect(seen.getX() - margin, seen.getY() - margin, seen.getWidth() + margin * 2, seen.getHeight() + margin * 2);
+            paintGrid(g, cam, seen);
             paintRegions(g, cam, seen);
         } finally {
             g.dispose();
@@ -1057,6 +1065,73 @@ public class MapPanel extends JPanel {
         }
         int type = transparency == Transparency.OPAQUE ? BufferedImage.TYPE_INT_RGB : BufferedImage.TYPE_INT_ARGB;
         return new BufferedImage(w, h, type);   // 아직 화면에 붙기 전
+    }
+
+    /**
+     * 바다에 위도·경도 격자를 그린다 (D-040). 격자는 바다 높이(0)에 놓여 모형과 함께 기울고 돈다. 지역은 이 위에 그려 육지가 덮는다.
+     * 간격이 다른 여러 격자를 화면에서의 간격에 따라 서서히 보이게 해, 확대·축소할 때 선이 갑자기 생기거나 사라지지 않는다.
+     *
+     * @param g2   그래픽 컨텍스트 (화면 px)
+     * @param cam  카메라
+     * @param area 그릴 지도 좌표 범위
+     */
+    private void paintGrid(Graphics2D g2, Camera cam, Rectangle2D area) {
+        double west = Math.toDegrees(area.getMinX());
+        double east = Math.toDegrees(area.getMaxX());
+        double north = Math.toDegrees(Math.atan(Math.sinh(-area.getMinY())));
+        double south = Math.toDegrees(Math.atan(Math.sinh(-area.getMaxY())));
+        g2.setStroke(THIN);
+        double step = GRID_COARSEST_DEG;
+        for (int level = 0; level < GRID_LEVELS; level++, step /= 2) {
+            double px = Math.toRadians(step) * k;   // 화면에서의 격자 간격 (가운데 기준)
+            double t = (px - GRID_FADE_FROM_PX) / (GRID_FADE_TO_PX - GRID_FADE_FROM_PX);
+            if (t <= 0) {
+                break;   // 더 잘게 나눈 격자는 더 촘촘해 보이지 않는다
+            }
+            t = Math.min(1, t);
+            g2.setColor(new Color(GRID.getRed(), GRID.getGreen(), GRID.getBlue(), (int) (GRID_ALPHA * t * t * (3 - 2 * t))));
+            for (double lon = Math.ceil(west / step) * step; lon <= east; lon += step) {
+                if (level == 0 || Math.abs(Math.IEEEremainder(lon, step * 2)) > 1e-9) {   // 굵은 격자와 겹치는 선은 한 번만
+                    g2.draw(gridLine(cam, lon, north, lon, south));
+                }
+            }
+            for (double lat = Math.ceil(south / step) * step; lat <= north; lat += step) {
+                if (level == 0 || Math.abs(Math.IEEEremainder(lat, step * 2)) > 1e-9) {
+                    g2.draw(gridLine(cam, west, lat, east, lat));
+                }
+            }
+        }
+    }
+
+    /**
+     * 경도·위도로 준 두 점 사이의 격자선을 바다 높이에 놓고 마디마다 투영한다. 카메라 뒤로 가는 마디는 건너뛴다.
+     *
+     * @param lon0 시작 경도
+     * @param lat0 시작 위도
+     * @param lon1 끝 경도
+     * @param lat1 끝 위도
+     * @param cam  카메라
+     * @return 화면 좌표의 선
+     */
+    private static Shape gridLine(Camera cam, double lon0, double lat0, double lon1, double lat1) {
+        Path2D line = new Path2D.Double();
+        double[] p = new double[3];
+        boolean open = false;
+        for (int i = 0; i <= GRID_SEGMENTS; i++) {
+            double f = (double) i / GRID_SEGMENTS;
+            Point2D w = GeoJsonReader.project(lon0 + (lon1 - lon0) * f, lat0 + (lat1 - lat0) * f);
+            if (cam.project(w.getX(), w.getY(), 0, p)) {
+                if (open) {
+                    line.lineTo(p[0], p[1]);
+                } else {
+                    line.moveTo(p[0], p[1]);
+                    open = true;
+                }
+            } else {
+                open = false;
+            }
+        }
+        return line;
     }
 
     /**
