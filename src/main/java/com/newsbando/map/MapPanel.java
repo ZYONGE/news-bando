@@ -54,7 +54,7 @@ import com.newsbando.region.RegionDirectory;
  *   <li>키보드: Tab·Shift+Tab으로 지역 고르기, Enter·스페이스로 클릭과 같은 동작.</li>
  *   <li>3D (D-028, D-030, D-034): 고정된 한반도 모형(해안에서 둥글게 솟는 바탕 + 동고서저의 큰 흐름을 30배로 과장, 매끈한 겉면)
  *       하나를 카메라로 본다.</li>
- *   <li>macOS 트랙패드 (java-swing-mac 브랜치, D-035: Google 지도 표준): 두 손가락 스크롤·핀치 확대·축소,
+ *   <li>macOS 트랙패드 (java-swing-mac 브랜치, D-038): 두 손가락 회전 돌리기, 두 손가락 위아래 기울이기, 핀치 확대·축소,
  *       Shift + 끌기 기울이기·돌리기 ({@link TrackpadGestures}).
  *       확대·축소·기울이기·돌리기는 같은 모형을 다른 거리·각도에서 보는 것뿐이다.
  *       Shift+위아래 드래그·Shift+위아래 화살표로 기울이고(0~60°), Shift+좌우 드래그·Shift+좌우 화살표로 돌린다 (Google Maps와 같음).
@@ -109,7 +109,7 @@ public class MapPanel extends JPanel {
     private static final String[] HINT = {
         "휠 위로: 확대 · 아래로: 축소 · 드래그: 이동 · Shift+드래그: 기울이기(위아래)·돌리기(좌우) · 클릭: 들어가기 / 뉴스 좁히기",
         "키보드: Tab 지역 고르기 · Enter 들어가기 · Esc 뒤로 · Shift+화살표 기울이기·돌리기",
-        "트랙패드: 두 손가락 스크롤·핀치 확대·축소 · 클릭해 끌기 이동 · Shift+클릭해 끌기 기울이기·돌리기"};
+        "트랙패드: 두 손가락 회전 돌리기 · 두 손가락 위아래 기울이기 · 핀치 확대·축소 · 클릭해 끌기 이동"};
 
     private final MapLayers layers;
     private final Set<String> specialCities;
@@ -761,6 +761,15 @@ public class MapPanel extends JPanel {
     }
 
     /**
+     * 트랙패드 두 손가락 회전으로 지도를 돌린다.
+     *
+     * @param radians 돌린 각도 (반시계 방향이 +, 지도도 같은 방향으로 돈다)
+     */
+    void twist(double radians) {
+        setAngles(pitch, bearing + radians);
+    }
+
+    /**
      * 트랙패드 핀치로 마우스 위치(없으면 화면 가운데)를 중심으로 확대·축소한다. 손을 떼고 멈추면 단계를 정한다 (휠과 같음).
      *
      * @param factor 곱할 배율 (1보다 크면 확대)
@@ -973,8 +982,15 @@ public class MapPanel extends JPanel {
         @Override
         public void mouseWheelMoved(MouseWheelEvent e) {
             double rotation = e.getPreciseWheelRotation();
-            if (e.isShiftDown() || rotation == 0) {
+            if (rotation == 0) {
                 return;
+            }
+            if (TrackpadGestures.isTrackpadScroll(e)) {
+                setAngles(pitch + TrackpadGestures.scrollTilt(e), bearing);   // 두 손가락 위아래 = 기울이기 (D-038)
+                return;
+            }
+            if (e.isShiftDown()) {
+                return;   // 마우스의 가로 휠은 쓰지 않는다
             }
             stopAnimation();
             zoomAt(e.getPoint(), Math.pow(2, (SCROLL_DOWN_ZOOMS_IN ? 1 : -1) * rotation * WHEEL_STEP));
