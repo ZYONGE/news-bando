@@ -108,7 +108,7 @@ news-bando/
 | Maven | 3.9 이상 | macOS: `brew install maven` |
 | MySQL | 8 이상 | macOS: `brew install mysql` 후 `brew services start mysql` |
 | Node.js | 24 이상 | 지도 데이터를 다시 만들 때만 필요 |
-| WiX Toolset | 3.14 | Windows 설치 파일(.exe)을 만들 때만 필요. `winget install WiXToolset.WiXToolset` |
+| WiX Toolset | 3.14 | Windows 설치 파일(.exe)을 만들 때만 필요. 공식 [wix314-binaries.zip](https://github.com/wixtoolset/wix3/releases/tag/wix3141rtm)을 `tools\wix\`에 풀면 스크립트가 찾아 씀(관리자 권한 불필요). 또는 관리자 권한으로 `winget install WiXToolset.WiXToolset` |
 
 ### MySQL 준비 (처음 한 번)
 

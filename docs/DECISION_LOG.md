@@ -786,3 +786,14 @@
 - **확인:** JDK 25로 빌드 성공. 프로그램을 실행해 창 제목줄과 작업 표시줄에 한반도 아이콘이 보이는 것을 화면으로 확인했다. 실행 JAR로 .ico를 만들어 흰·검은 바탕의 16~48px에서 남북 경계선 없이 보이는 것을 확인했다
 - **바로잡음:** D-043의 "이 PC에 JDK 25가 없어"는 틀렸다. `C:\Program Files\Eclipse Adoptium\jdk-25.0.5.10002-hotspot`에 있다 (기본 `JAVA_HOME`이 JDK 21일 뿐). WiX는 여전히 없어 설치 파일은 아직 만들어 보지 못했다
 - **이전 결정과 달라진 점:** D-043 "창 아이콘은 이번에는 넣지 않음", "아이콘은 `IconBuilder`가 직접 그림" → 창에도 넣고, 그림은 `AppIcon` 하나에서 그림
+
+## D-045. WiX는 공식 zip을 tools/wix/에 풀어 쓴다
+
+- **날짜:** 2026-12-02
+- **범위:** `java-swing-windows` 브랜치
+- **결정 (사용자):** WiX Toolset 3.14는 설치하지 않고 공식 zip을 받아 쓴다 (winget 설치는 Windows 기능 .NET Framework 3.5가 필요해 관리자 권한이 있어야 했음)
+- **Claude가 정한 세부:**
+  - GitHub `wixtoolset/wix3` 릴리스 `wix3141rtm`의 `wix314-binaries.zip`(41,297,555바이트, 릴리스에 적힌 크기와 같음)을 `tools/wix/`에 풀었다. `.gitignore` 대상. 압축 안 exe에는 디지털 서명이 없다. 이 PC의 .NET Framework 4.8로 실행된다 (3.14.1.8722)
+  - `package-windows.ps1`은 `tools\wix\candle.exe`가 있으면 그 폴더를 PATH 앞에 넣고 설치 파일을 만든다. 없으면 PATH에 설치된 WiX를 쓴다
+- **확인:** `package-windows.ps1 -Version 1.0.0`으로 `NewsBando-1.0.0-windows-x64.zip`(38.3MB)과 설치 파일 `NewsBando-1.0.0.exe`(40.4MB)를 만들었다. 설치 파일과 앱 exe에 한반도 아이콘이 들어간 것, 앱 폴더의 `NewsBando.exe`가 "뉴스반도" 창을 여는 것을 확인했다. 설치 파일을 실제로 설치해 보지는 않았다
+- **알아 둘 점:** 프로젝트가 OneDrive 폴더 안에 있어 OneDrive가 `target` 아래 빈 폴더를 클라우드 자리 표시자(reparse point)로 바꾸면 `mvn clean`이 지우지 못한다. 그때는 PowerShell로 `target`을 지우고 다시 빌드한다

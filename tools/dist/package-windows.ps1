@@ -60,7 +60,9 @@ function New-Zip {
 }
 
 # 앱 폴더로 설치 파일(.exe)을 만든다 (WiX Toolset 필요).
+# tools\wix\에 WiX 공식 zip(wix314-binaries.zip)을 풀어 두었으면 그것을 쓴다 (설치·관리자 권한 없이).
 function New-Installer([string]$JdkBin) {
+    if (Test-Path tools\wix\candle.exe) { $env:PATH = "$(Resolve-Path tools\wix);$env:PATH" }
     & "$JdkBin\jpackage.exe" --type exe `
         --name $Name --app-version $Version `
         --app-image "target\dist\$Name" `

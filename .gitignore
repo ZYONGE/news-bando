@@ -65,5 +65,8 @@ __pycache__/
 tools/map/source/
 tools/map/build/
 
+# ---------- WiX Toolset (Windows installer build, tools/dist) ----------
+tools/wix/
+
 # ---------- devcheck (local diagnostics) ----------
 .devcheck/
