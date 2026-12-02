@@ -16,6 +16,7 @@
 | 라이브러리 | FlatLaf 3.8 (`com.formdev:flatlaf`) | 화면 테마 | Apache 2.0 | 사용 중 | [라이브러리](#라이브러리) |
 | 라이브러리 | Gson 2.15.0 (`com.google.code.gson:gson`) | GeoJSON·피드·LLM 응답 읽기 | Apache 2.0 | 사용 중 | [라이브러리](#라이브러리) |
 | 라이브러리 | MySQL Connector/J 9.6.0 (`com.mysql:mysql-connector-j`) | JDBC 드라이버 | GPL 2.0 + Universal FOSS Exception | 사용 중 | [라이브러리](#라이브러리) |
+| 배포 도구 | WiX Toolset 3.14 | Windows 설치 파일(.exe) 만들기 (빌드하는 PC에만, 프로그램 밖) | MS-RL | 사용 중 (D-043) | [라이브러리](#라이브러리) |
 | 참고 문서 | Google Maps JavaScript API "벡터 지도 기능" (기울기·회전 조작) | 3D 지도 조작 방식 설계 | 문서 CC BY 4.0 | 참고 (D-028) | [참고 문서](#참고-문서) |
 
 ---
@@ -161,6 +162,8 @@ Maven Central에서 받아 실행 JAR에 묶는다 (`pom.xml`).
 | MySQL Connector/J 9.6.0 | `com.mysql:mysql-connector-j:9.6.0` | GPL 2.0 + Universal FOSS Exception | `protobuf-java` 제외 |
 
 - 웹 버전(`java-web-version`)은 D3.js 7.9.0(ISC)을 썼다
+- Windows 설치 파일은 jpackage가 WiX Toolset 3.14(MS-RL, https://wixtoolset.org)로 만든다. 빌드하는 PC에만 설치하고 프로그램·JAR에는 들어가지 않는다 (D-043)
+- 앱 아이콘(한반도 실루엣)은 외부 그림 없이 `app/AppIcon.java`가 `peninsula.geojson`(위 지도 데이터: admdongkor·Natural Earth)의 윤곽을 그려 만든다. 배포판 .ico도 같은 그림이다 (D-043, D-044)
 
 ## 참고 문서
 

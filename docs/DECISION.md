@@ -291,7 +291,7 @@
 |---|---|
 | 언어 | Java 25 LTS (사용자 결정, D-023). 프로그램은 Java와 SQL로만 만든다 (D-024) |
 | 빌드 | Maven, 실행 JAR 하나(`maven-shade-plugin`으로 라이브러리 포함) |
-| 배포 | jpackage (JDK 기본): Java 실행 환경을 필요한 모듈만 줄여 함께 묶은 앱을 zip으로. macOS `tools/dist/package-mac.sh`, Windows `tools/dist/package-windows.ps1`. 받는 PC에 MySQL이 있어야 한다 |
+| 배포 | jpackage (JDK 기본): Java 실행 환경을 필요한 모듈만 줄여 함께 묶은 앱을 zip으로. macOS `tools/dist/package-mac.sh`, Windows `tools/dist/package-windows.ps1`. Windows는 zip과 함께 설치 파일(.exe, WiX Toolset 3.14 필요)도 만든다 (D-043). 앱 아이콘은 한반도 실루엣으로, 창 제목줄·작업 표시줄·exe·바로가기에 같은 그림을 쓴다 (D-044: `app/AppIcon.java`가 `peninsula.geojson`으로 그리고, `tools/dist/IconBuilder.java`가 그 그림으로 .ico를 만듦). 받는 PC에 MySQL이 있어야 한다 |
 | 화면 | Swing + Java2D, FlatLaf (Apache 2.0). 3D 지도는 라이브러리 없이 순수 Java 렌더러 (D-028, D-031) |
 | 고도 자료 (D-028, D-030) | NOAA ETOPO 2022 (CC0), 15초 타일을 한반도 범위로 잘라 30초로 줄이고 둥글게 다듬어 JAR에 넣음 (`terrain.bin` 약 2MB, 도구 `tools/map/TerrainBuilder.java`) |
 | GeoJSON 읽기 | Gson (Apache 2.0) |
@@ -304,7 +304,7 @@
 - **시연은 사용자의 Mac(로컬 MySQL, 로컬 LLM)에서 한다** (사용자 결정, D-026). 다른 PC에서는 연결 설정 창으로 그 PC의 DB·LLM을 연결한다 (D-028)
 
 - MySQL을 켜고 사용자·권한을 만든 뒤 `secret.properties`를 적는다 → `mvn clean package` → `java -jar target/newsbando.jar`. 테이블과 시드 데이터는 처음 실행 때 들어간다
-- 배포판: `tools/dist/package-mac.sh [버전]` → `target/dist/NewsBando-<버전>-mac-<arm64|x64>.zip`, Windows에서 `tools\dist\package-windows.ps1 [-Version 버전]` → `target\dist\NewsBando-<버전>-windows-x64.zip`. 받는 컴퓨터에는 Java가 없어도 되지만 MySQL은 있어야 한다. 접속 정보는 빌드할 때 JAR에 들어가므로 받는 PC의 MySQL 계정이 같아야 한다
+- 배포판: `tools/dist/package-mac.sh [버전]` → `target/dist/NewsBando-<버전>-mac-<arm64|x64>.zip`, Windows에서 `tools\dist\package-windows.ps1 [-Version 버전]` → `target\dist\NewsBando-<버전>-windows-x64.zip`과 설치 파일 `target\dist\NewsBando-<버전>.exe` (D-043: 현재 사용자에게 설치·관리자 권한 없음, 설치 경로 선택, 시작 메뉴 `NewsBando` 묶음·바탕화면 바로가기, 제어판에서 제거). 받는 컴퓨터에는 Java가 없어도 되지만 MySQL은 있어야 한다. 접속 정보는 빌드할 때 JAR에 들어가므로 받는 PC의 MySQL 계정이 같아야 한다
 - **JDK 25 기준** (D-033): JDK 25로 빌드·실행한다. 다른 버전의 `java`로는 실행되지 않는다 (Java 25 클래스 파일). macOS(Homebrew): `JAVA_HOME=/opt/homebrew/opt/openjdk@25`. 배포판은 JDK 25의 jpackage로 Java 25 실행 환경을 함께 묶는다
 
 ## 9. 저장소 공개

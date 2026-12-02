@@ -31,7 +31,7 @@
 | DB | 로컬 MySQL 8 이상 + JDBC (MySQL Connector/J 9.6) |
 | 지도 파일 읽기 | Gson (GeoJSON) |
 | 빌드 | Maven, 실행 JAR 하나 (maven-shade-plugin) |
-| 배포 | jpackage (Java 실행 환경을 함께 묶은 앱, zip) |
+| 배포 | jpackage (Java 실행 환경을 함께 묶은 앱, zip. Windows는 설치 파일 .exe도) |
 | 지도 데이터 가공 | mapshaper, Python 스크립트 |
 
 빌드와 실행은 모두 **JDK 25**(Java 25 LTS)로 합니다.
@@ -108,6 +108,7 @@ news-bando/
 | Maven | 3.9 이상 | macOS: `brew install maven` |
 | MySQL | 8 이상 | macOS: `brew install mysql` 후 `brew services start mysql` |
 | Node.js | 24 이상 | 지도 데이터를 다시 만들 때만 필요 |
+| WiX Toolset | 3.14 | Windows 설치 파일(.exe)을 만들 때만 필요. `winget install WiXToolset.WiXToolset` |
 
 ### MySQL 준비 (처음 한 번)
 
@@ -146,7 +147,10 @@ tools/dist/package-mac.sh 1.0.0
 
 결과는 `target/dist/NewsBando-1.0.0-mac-<arm64|x64>.zip`이고, 압축을 풀면 `NewsBando.app`이 나옵니다.
 
-Windows에서는 PowerShell로 실행합니다. 결과는 `target\dist\NewsBando-1.0.0-windows-x64.zip`이고, 압축을 푼 폴더의 `NewsBando.exe`를 실행합니다.
+Windows에서는 PowerShell로 실행합니다. 결과는 두 가지이고, 둘 다 한반도 모양 아이콘을 씁니다.
+
+- `target\dist\NewsBando-1.0.0-windows-x64.zip`: 압축을 푼 폴더의 `NewsBando.exe`를 실행합니다.
+- `target\dist\NewsBando-1.0.0.exe`: 설치 파일입니다. 관리자 권한 없이 현재 사용자에게 설치하고(경로 선택 가능), 시작 메뉴와 바탕화면에 바로가기를 만듭니다. 제거는 Windows 설정의 "앱"에서 합니다. 만들 때 WiX Toolset 3.14가 필요합니다.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File tools\dist\package-windows.ps1 -Version 1.0.0
