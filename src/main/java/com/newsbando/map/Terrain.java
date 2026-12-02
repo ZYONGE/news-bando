@@ -57,6 +57,13 @@ public final class Terrain {
     /** 해안 거리를 다듬는 상자 평균 반지름 (칸). 격자 모양 거리 변환의 계단이 음영에 지그재그로 보이지 않게 한다 */
     private static final int COAST_SMOOTH_RADIUS = 6;
     private static final int COAST_SMOOTH_PASSES = 3;
+    /**
+     * 해안선(높이가 0이 되는 곳)을 정하는 부호 있는 거리(육지 +, 바다 −)를 다듬는 상자 평균 반지름 (칸).
+     * 고도 격자의 육지 칸 경계를 그대로 쓰면 해안 높이가 계단 모양으로 끊겨 음영이 톱니처럼 보인다 (D-037)
+     */
+    private static final int SHORE_SMOOTH_RADIUS = 3;
+    /** 해안선에서 높이가 0부터 부드럽게 오르기 시작하는 폭 (m) */
+    private static final double SHORE_M = 8_000;
     /** 카메라가 바라보는 높이를 구할 때 쓰는 거친 높이 단계 (칸 약 14km: 화면 가운데가 옮겨 가도 천천히 바뀐다) */
     private static final int PIVOT_LEVEL = 4;
 
@@ -128,10 +135,12 @@ public final class Terrain {
                 meters[i] = in.readShort();
             }
             boolean[] land = landMask(cols, rows, west, north, cell, layers.gu());
-            float[] coast = coastDistance(land, cols, rows, north, cell);
+            float[] inland = coastDistance(land, cols, rows, north, cell);
+            float[] coast = inland;
             for (int i = 0; i < COAST_SMOOTH_PASSES; i++) {
                 coast = blur(coast, cols, rows, COAST_SMOOTH_RADIUS);
             }
+            float[] shore = shoreDistance(inland, land, cols, rows, north, cell);
             for (int i = 0; i < meters.length; i++) {
                 meters[i] = land[i] ? meters[i] : 0;
             }
@@ -140,8 +149,9 @@ public final class Terrain {
             }
             float[] height = new float[cols * rows];
             for (int i = 0; i < height.length; i++) {
-                if (land[i]) {
-                    height[i] = (float) (ramp(coast[i]) * (THICKNESS_M + meters[i] * HEIGHT_SCALE) * UNITS_PER_METER);
+                if (shore[i] > 0) {
+                    height[i] = (float) (edge(shore[i]) * ramp(coast[i])
+                            * (THICKNESS_M + meters[i] * HEIGHT_SCALE) * UNITS_PER_METER);
                 }
             }
             return new Terrain(height, cols, rows, cell, west, north);
@@ -246,6 +256,44 @@ public final class Terrain {
             d[i] = Math.max(0, d[i]);
         }
         return d;
+    }
+
+    /**
+     * 해안선까지의 부호 있는 거리(육지 +, 바다 −)를 구해 조금 다듬는다. 0이 되는 곳이 격자 칸 경계가 아닌 매끄러운 곡선이 된다.
+     *
+     * @param inland 육지 칸의 바다까지 거리 (바다 칸은 0)
+     * @param land   칸별 육지 여부
+     * @param cols   열 수
+     * @param rows   행 수
+     * @param north  북쪽 끝 위도
+     * @param cell   칸 크기 (도)
+     * @return 칸별 부호 있는 거리 (m)
+     */
+    private static float[] shoreDistance(float[] inland, boolean[] land, int cols, int rows, double north, double cell) {
+        boolean[] sea = new boolean[land.length];
+        for (int i = 0; i < land.length; i++) {
+            sea[i] = !land[i];
+        }
+        float[] offshore = coastDistance(sea, cols, rows, north, cell);
+        float[] signed = new float[land.length];
+        for (int i = 0; i < signed.length; i++) {
+            signed[i] = inland[i] - offshore[i];
+        }
+        for (int i = 0; i < 3; i++) {
+            signed = blur(signed, cols, rows, SHORE_SMOOTH_RADIUS);
+        }
+        return signed;
+    }
+
+    /**
+     * 해안선 가까이에서 높이를 0부터 부드럽게 올리는 비율 (해안선 0 → {@link #SHORE_M} 안쪽 1, 매끄러운 S자).
+     *
+     * @param shore 해안선까지 부호 있는 거리 (m)
+     * @return 0~1
+     */
+    private static double edge(double shore) {
+        double t = Math.max(0, Math.min(1, shore / SHORE_M));
+        return t * t * (3 - 2 * t);
     }
 
     /**

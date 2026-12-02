@@ -110,7 +110,7 @@ final class TerrainRenderer {
         int[] src = ((DataBufferInt) regions.getRaster().getDataBuffer()).getData();
         IntStream.range(0, h).parallel().forEach(y -> {
             for (int i = y * w, end = i + w; i < end; i++) {
-                color[i] = shadeRgb(blend(src[i], sea), shade[i]);
+                color[i] = compose(src[i], sea, shade[i]);
             }
         });
         return frame;
@@ -296,23 +296,26 @@ final class TerrainRenderer {
     }
 
     /**
-     * 지역 그림 픽셀을 바다 색 위에 투명도만큼 섞는다 (경계의 부드러운 가장자리).
+     * 픽셀 하나를 합친다: 지역 색에만 음영을 곱하고, 바다(지역 그림의 투명한 부분)는 음영 없이 바다 색 그대로 둔다.
+     * 그래서 해안 근처 격자의 음영이 바다로 번져 톱니처럼 보이지 않는다 (D-037). 해안선의 부드러운 가장자리는 투명도만큼 섞는다.
      *
      * @param argb 지역 그림 픽셀
      * @param sea  바다 색
+     * @param s    음영
      * @return RGB
      */
-    private static int blend(int argb, int sea) {
+    private static int compose(int argb, int sea, float s) {
         int a = argb >>> 24;
-        if (a == 255) {
-            return argb;
-        }
         if (a == 0) {
             return sea;
         }
-        int r = (((argb >> 16) & 0xff) * a + ((sea >> 16) & 0xff) * (255 - a)) / 255;
-        int g = (((argb >> 8) & 0xff) * a + ((sea >> 8) & 0xff) * (255 - a)) / 255;
-        int b = ((argb & 0xff) * a + (sea & 0xff) * (255 - a)) / 255;
+        int land = shadeRgb(argb, s);
+        if (a == 255) {
+            return land;
+        }
+        int r = (((land >> 16) & 0xff) * a + ((sea >> 16) & 0xff) * (255 - a)) / 255;
+        int g = (((land >> 8) & 0xff) * a + ((sea >> 8) & 0xff) * (255 - a)) / 255;
+        int b = ((land & 0xff) * a + (sea & 0xff) * (255 - a)) / 255;
         return r << 16 | g << 8 | b;
     }
 
