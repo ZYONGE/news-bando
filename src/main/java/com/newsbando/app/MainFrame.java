@@ -41,10 +41,9 @@ public class MainFrame extends JFrame {
     private static final String CARD_LOADING = "loading";
     private static final String CARD_MAIN = "main";
     private static final Color MUTED = new Color(0x7a7266);
-    private static final String CREDIT = "<html><b>샘플 데이터</b> · 언론사에 “(가상)”이 붙은 헤드라인은 지어낸 문장이고, "
-            + "나머지는 표시된 언론사의 실제 기사 제목입니다.<br>"
-            + "지도: 통계청 SGIS 행정동 경계(공공누리 제1유형)를 가공한 vuski/admdongkor (CC BY 4.0) · "
-            + "북한 경계: Made with Natural Earth.</html>";
+    // 지도 출처는 이용 조건(CC BY 4.0)대로 화면에 늘 보인다. 샘플 데이터 설명은 정보 탭 "데이터 출처"에 있다 (D-039)
+    private static final String CREDIT = "지도: 통계청 SGIS 행정동 경계(공공누리 제1유형)를 가공한 vuski/admdongkor (CC BY 4.0) · "
+            + "북한 경계: Made with Natural Earth.";
 
     private final CardLayout cards = new CardLayout();
     private final JPanel body = new JPanel(cards);
@@ -77,7 +76,7 @@ public class MainFrame extends JFrame {
     }
 
     /**
-     * 창 아래쪽에 붙는 출처 문구(샘플 데이터, 지도 출처)를 만든다.
+     * 창 아래쪽에 붙는 지도 출처 문구를 만든다.
      *
      * @return 출처 문구 라벨
      */
